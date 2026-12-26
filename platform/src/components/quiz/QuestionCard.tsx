@@ -159,6 +159,11 @@ export const QuestionCard: React.FC<QuestionCardProps> = ({
               Official Checkpoint
             </span>
           )}
+          {question.source === 'c1098' && (
+            <span className="font-mono-code text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[var(--accent-sky-soft)] text-[var(--accent-sky)]">
+              C1098 · {question.examDomain ?? 'CCDV-F'}
+            </span>
+          )}
           {question.format === 'multi-choice' && (
             <span className="text-[10px] font-medium px-2 py-0.5 rounded-full border border-[var(--border-strong)] text-[var(--ink-muted)]">
               Select {question.correctOptionIds?.length ?? 'multiple'}
@@ -457,6 +462,30 @@ export const QuestionCard: React.FC<QuestionCardProps> = ({
             <HelpCircle className="w-4 h-4 shrink-0 mt-0.5 text-[var(--accent-terracotta)]" />
             <span><AutoKeywordText text={question.explanation} /></span>
           </p>
+          {(question.examTrap || question.engineeringFix) && (
+            <div className="mt-3 pt-3 border-t border-[var(--border-subtle)]/70 grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+              {question.examTrap && (
+                <div className="p-2.5 rounded-lg bg-[var(--accent-rose-soft)]/50 border border-[var(--accent-rose)]/30">
+                  <div className="font-bold text-[10.5px] uppercase tracking-wider text-[var(--accent-rose)] mb-0.5">
+                    Exam Trap to Avoid
+                  </div>
+                  <p className="text-[var(--ink-primary)] leading-snug">
+                    <AutoKeywordText text={question.examTrap} />
+                  </p>
+                </div>
+              )}
+              {question.engineeringFix && (
+                <div className="p-2.5 rounded-lg bg-[var(--accent-sage-soft)]/50 border border-[var(--accent-sage)]/30">
+                  <div className="font-bold text-[10.5px] uppercase tracking-wider text-[var(--accent-sage)] mb-0.5">
+                    Engineering Fix
+                  </div>
+                  <p className="text-[var(--ink-primary)] leading-snug">
+                    <AutoKeywordText text={question.engineeringFix} />
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
     </div>

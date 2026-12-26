@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import curriculumRaw from '../generated/curriculum.json';
 import type { CurriculumData } from '../../types/curriculum';
-import { ALL_QUIZZES } from '../quizzes';
+import { ALL_QUIZZES, C1098_QUIZZES } from '../quizzes';
 import { ALL_LABS } from '../labs';
 
 const curriculum = curriculumRaw as CurriculumData;
 
 describe('Quiz Bank Structural & Curriculum Integrity', () => {
-  it('contains >= 160 unique questions spanning all 5 modules', () => {
-    expect(ALL_QUIZZES.length).toBeGreaterThanOrEqual(160);
+  it('contains >= 235 unique questions spanning all 5 modules + 41 C1098 exam-prep MCQs', () => {
+    expect(ALL_QUIZZES.length).toBeGreaterThanOrEqual(235);
+    expect(C1098_QUIZZES.length).toBe(41);
     const ids = new Set(ALL_QUIZZES.map((q) => q.id));
     expect(ids.size).toBe(ALL_QUIZZES.length);
 
@@ -16,6 +17,19 @@ describe('Quiz Bank Structural & Curriculum Integrity', () => {
       const count = ALL_QUIZZES.filter((q) => q.moduleId === modId).length;
       expect(count).toBeGreaterThanOrEqual(15);
     }
+
+    // Verify C1098 psychometric answer-key balance (no answer letter > 35%) and trap coaching
+    const counts: Record<string, number> = {};
+    for (const q of C1098_QUIZZES) {
+      expect(q.source).toBe('c1098');
+      expect(q.examDomain).toMatch(/^D[1-8]$/);
+      expect(q.examTrap && q.examTrap.length > 10, `Missing examTrap on ${q.id}`).toBe(true);
+      expect(q.engineeringFix && q.engineeringFix.length > 10, `Missing engineeringFix on ${q.id}`).toBe(true);
+      const ans = q.correctOptionIds?.[0] ?? '';
+      counts[ans] = (counts[ans] ?? 0) + 1;
+    }
+    const maxShare = Math.max(...Object.values(counts)) / C1098_QUIZZES.length;
+    expect(maxShare).toBeLessThanOrEqual(0.35);
   });
 
   it('links every question to valid screenIds, valid labIds, and valid answer keys', () => {

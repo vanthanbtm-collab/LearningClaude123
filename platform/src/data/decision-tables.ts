@@ -1,5 +1,7 @@
-import type { ReferenceTableEntry } from '../types/curriculum';
+import type { DecisionScenario, ReferenceTableEntry } from '../types/curriculum';
 import { DECISION_SCENARIOS_BY_TABLE_ID } from './decision-scenarios';
+import { C1098_RECAP_TABLES } from './c1098-blueprint';
+import { C1098_QUIZZES } from './quizzes/c1098-quizzes';
 
 /**
  * Curated supplemental engineering decision tables filling key exam & study gaps
@@ -767,9 +769,33 @@ const RAW_SUPPLEMENTAL_TABLES: ReferenceTableEntry[] = [
   },
 ];
 
-export const SUPPLEMENTAL_DECISION_TABLES: ReferenceTableEntry[] = RAW_SUPPLEMENTAL_TABLES.map(
-  (tbl) => ({
-    ...tbl,
-    scenarios: DECISION_SCENARIOS_BY_TABLE_ID[tbl.id] ?? [],
-  })
-);
+function buildC1098TableScenarios(tableId: string): DecisionScenario[] {
+  const match = /^c1098-recap-(d[1-8])$/.exec(tableId);
+  if (!match) return [];
+  const domId = match[1].toUpperCase();
+  const domainQs = C1098_QUIZZES.filter((q) => q.examDomain === domId).slice(0, 2);
+  return domainQs.map((q, idx) => {
+    const opts = q.options ?? [];
+    const correctId = q.correctOptionIds?.[0] ?? 'A';
+    const correctIndex = Math.max(0, opts.findIndex((o) => o.id === correctId));
+    return {
+      id: `sc-${tableId}-${idx + 1}`,
+      title: `Kestrel ${domId} Case ${idx + 1}: ${q.examSkill ?? q.topicCluster}`,
+      situation: q.prompt,
+      question: `Using the ${domId} Best vs. Tempting Trap table above, which architectural decision is right?`,
+      choices: opts.map((o) => o.text),
+      correctIndex,
+      decision: q.engineeringFix ?? opts[correctIndex]?.text ?? '',
+      walkthrough: q.explanation,
+      examTrap: q.examTrap ?? 'Choosing the tempting distractor instead of the verified engineering control.',
+    };
+  });
+}
+
+export const SUPPLEMENTAL_DECISION_TABLES: ReferenceTableEntry[] = [
+  ...RAW_SUPPLEMENTAL_TABLES,
+  ...C1098_RECAP_TABLES,
+].map((tbl) => ({
+  ...tbl,
+  scenarios: DECISION_SCENARIOS_BY_TABLE_ID[tbl.id] ?? buildC1098TableScenarios(tbl.id),
+}));

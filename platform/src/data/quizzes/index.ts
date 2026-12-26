@@ -4,6 +4,9 @@ import { M2_QUIZZES } from './m2-quizzes';
 import { M3_QUIZZES } from './m3-quizzes';
 import { M4_QUIZZES } from './m4-quizzes';
 import { M5_QUIZZES } from './m5-quizzes';
+import { C1098_QUIZZES } from './c1098-quizzes';
+
+export { C1098_QUIZZES };
 
 export const ALL_QUIZZES: QuizQuestion[] = [
   ...M1_QUIZZES,
@@ -11,4 +14,5 @@ export const ALL_QUIZZES: QuizQuestion[] = [
   ...M3_QUIZZES,
   ...M4_QUIZZES,
   ...M5_QUIZZES,
+  ...C1098_QUIZZES,
 ];

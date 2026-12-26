@@ -160,6 +160,7 @@ export const StudioView: React.FC<StudioViewProps> = ({
   const [rightTab, setRightTab] = useState<'mission' | 'context' | 'trace'>('mission');
   const [mobilePane, setMobilePane] = useState<'editor' | 'terminal' | 'mission'>('mission');
   const [showLabDrawer, setShowLabDrawer] = useState<boolean>(false);
+  const [labTrackFilter, setLabTrackFilter] = useState<'all' | 'course' | 'c1098'>('all');
   const [revealedHints, setRevealedHints] = useState<number>(0);
   const [verifyResults, setVerifyResults] = useState<LabCheckResult[] | null>(null);
   const [isCallingLiveApi, setIsCallingLiveApi] = useState(false);
@@ -276,11 +277,9 @@ export const StudioView: React.FC<StudioViewProps> = ({
   }, [inputValue]);
 
   const handleFileEdit = (path: string, nextContent: string) => {
-    setFiles((prev) => {
-      const updated = { ...prev, [path]: nextContent };
-      onSaveLabFiles(activeLab.id, updated);
-      return updated;
-    });
+    const updated = { ...files, [path]: nextContent };
+    setFiles(updated);
+    onSaveLabFiles(activeLab.id, updated);
     setVerifyResults(null);
     if (nextContent.includes('cache_control')) {
       setPromptCacheActive(true);
@@ -1652,9 +1651,16 @@ export const StudioView: React.FC<StudioViewProps> = ({
               <>
                 <div>
                   <div className="flex items-center justify-between mb-1">
-                    <span className="font-mono-code text-[10px] font-bold uppercase text-[#F29D80]">
-                      {activeLab.moduleId.toUpperCase()} · {activeLab.difficulty} · {activeLab.estimatedMin}m
-                    </span>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="font-mono-code text-[10px] font-bold uppercase text-[#F29D80]">
+                        {activeLab.moduleId.toUpperCase()} · {activeLab.difficulty} · {activeLab.estimatedMin}m
+                      </span>
+                      {activeLab.track === 'c1098' && (
+                        <span className="px-1.5 py-0.5 rounded bg-sky-500/20 border border-sky-400/35 text-sky-300 font-mono-code text-[9.5px] font-bold">
+                          C1098 · {activeLab.examDomain}
+                        </span>
+                      )}
+                    </div>
                     <button
                       type="button"
                       onClick={() => onJumpToLesson(activeLab.moduleId, activeLab.screenId)}
@@ -2165,36 +2171,60 @@ export const StudioView: React.FC<StudioViewProps> = ({
       {showLabDrawer && (
         <div className="fixed inset-0 z-50 flex">
           <div className="w-full max-w-md bg-[#14141A] border-r border-zinc-800 h-full flex flex-col shadow-2xl">
-            <div className="px-4 py-3.5 border-b border-zinc-800 flex items-center justify-between">
-              <div>
-                <h3 className="text-sm font-semibold text-zinc-100">
-                  All Practice Labs ({completedLabIds.length}/{labs.length} Passed)
-                </h3>
-                <p className="text-[11px] text-zinc-400">
-                  Hands-on Claude Code, MCP, Eval &amp; Security exercises across Modules 1–5
-                </p>
+            <div className="px-4 py-3.5 border-b border-zinc-800 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="text-sm font-semibold text-zinc-100">
+                    All Practice Labs ({completedLabIds.length}/{labs.length} Passed)
+                  </h3>
+                  <p className="text-[11px] text-zinc-400">
+                    21 Course Labs + 8 C1098 Kestrel Exam-Prep Labs (L22–L29)
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowLabDrawer(false)}
+                  className="p-1.5 rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-white cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setShowLabDrawer(false)}
-                className="p-1.5 rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-white cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
+              <div className="flex items-center gap-1.5 text-[11px]">
+                {(
+                  [
+                    ['all', `All (${labs.length})`],
+                    ['c1098', `C1098 Kestrel (${labs.filter((l) => l.track === 'c1098').length})`],
+                    ['course', `Core Modules (${labs.filter((l) => l.track !== 'c1098').length})`],
+                  ] as const
+                ).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setLabTrackFilter(key)}
+                    className={`px-2.5 py-1 rounded-lg border font-medium cursor-pointer transition-colors ${
+                      labTrackFilter === key
+                        ? 'border-[#D97757] bg-[#D97757]/20 text-[#F29D80]'
+                        : 'border-zinc-800 bg-[#1A1A22] text-zinc-400 hover:text-zinc-200'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
             </div>
             <div className="flex-1 overflow-y-auto p-3.5 space-y-4">
-              {['m1', 'm2', 'm3', 'm4', 'm5'].map((mId) => {
-                const modLabs = labs.filter((l) => l.moduleId === mId);
-                const done = modLabs.filter((l) => completedLabIds.includes(l.id)).length;
-                return (
-                  <div key={mId} className="space-y-1.5">
-                    <div className="flex items-center justify-between px-1 text-[10.5px] font-semibold uppercase tracking-wider text-zinc-400">
-                      <span>Module {mId.slice(1)}</span>
-                      <span className="font-mono-code">
-                        {done}/{modLabs.length} done
-                      </span>
-                    </div>
-                    {modLabs.map((lab) => {
+              {labTrackFilter === 'c1098' ? (
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between px-1 text-[10.5px] font-semibold uppercase tracking-wider text-sky-300">
+                    <span>C1098 Kestrel Outfitters Exam-Prep Track (D1–D8)</span>
+                    <span className="font-mono-code">
+                      {labs.filter((l) => l.track === 'c1098' && completedLabIds.includes(l.id)).length}/
+                      {labs.filter((l) => l.track === 'c1098').length} done
+                    </span>
+                  </div>
+                  {labs
+                    .filter((l) => l.track === 'c1098')
+                    .map((lab) => {
                       const passed = completedLabIds.includes(lab.id);
                       const isCurrent = lab.id === activeLab.id;
                       return (
@@ -2212,8 +2242,11 @@ export const StudioView: React.FC<StudioViewProps> = ({
                           }`}
                         >
                           <div className="flex items-center justify-between gap-2 mb-1">
-                            <span className="font-mono-code text-[11px] font-bold text-[#F29D80]">
+                            <span className="inline-flex items-center gap-1.5 font-mono-code text-[11px] font-bold text-[#F29D80]">
                               {lab.code} · {lab.difficulty} · {lab.estimatedMin}m
+                              <span className="px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 text-[9.5px]">
+                                {lab.examDomain}
+                              </span>
                             </span>
                             {passed ? (
                               <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-300">
@@ -2232,9 +2265,71 @@ export const StudioView: React.FC<StudioViewProps> = ({
                         </button>
                       );
                     })}
-                  </div>
-                );
-              })}
+                </div>
+              ) : (
+                ['m1', 'm2', 'm3', 'm4', 'm5'].map((mId) => {
+                  const modLabs = labs.filter(
+                    (l) =>
+                      l.moduleId === mId &&
+                      (labTrackFilter === 'all' || l.track !== 'c1098')
+                  );
+                  if (modLabs.length === 0) return null;
+                  const done = modLabs.filter((l) => completedLabIds.includes(l.id)).length;
+                  return (
+                    <div key={mId} className="space-y-1.5">
+                      <div className="flex items-center justify-between px-1 text-[10.5px] font-semibold uppercase tracking-wider text-zinc-400">
+                        <span>Module {mId.slice(1)}</span>
+                        <span className="font-mono-code">
+                          {done}/{modLabs.length} done
+                        </span>
+                      </div>
+                      {modLabs.map((lab) => {
+                        const passed = completedLabIds.includes(lab.id);
+                        const isCurrent = lab.id === activeLab.id;
+                        return (
+                          <button
+                            key={lab.id}
+                            type="button"
+                            onClick={() => {
+                              onSelectLab(lab.id);
+                              setShowLabDrawer(false);
+                            }}
+                            className={`w-full text-left p-3 rounded-xl border transition-colors cursor-pointer ${
+                              isCurrent
+                                ? 'border-[#D97757] bg-[#D97757]/15'
+                                : 'border-zinc-800 bg-[#1A1A22] hover:border-zinc-700'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2 mb-1">
+                              <span className="inline-flex items-center gap-1.5 font-mono-code text-[11px] font-bold text-[#F29D80]">
+                                {lab.code} · {lab.difficulty} · {lab.estimatedMin}m
+                                {lab.track === 'c1098' && (
+                                  <span className="px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 text-[9.5px]">
+                                    C1098 · {lab.examDomain}
+                                  </span>
+                                )}
+                              </span>
+                              {passed ? (
+                                <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-300">
+                                  <CheckCircle2 className="w-3 h-3" /> Passed
+                                </span>
+                              ) : (
+                                <span className="text-[10px] text-zinc-500">Todo</span>
+                              )}
+                            </div>
+                            <div className="text-xs font-semibold text-zinc-100 leading-snug">
+                              {lab.title}
+                            </div>
+                            <div className="text-[11px] text-zinc-400 mt-0.5 line-clamp-2 leading-snug">
+                              {lab.subtitle}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  );
+                })
+              )}
             </div>
           </div>
           <div className="flex-1 bg-black/60" onClick={() => setShowLabDrawer(false)} />

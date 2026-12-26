@@ -832,4 +832,358 @@ assert eval_suite.run(model="us.anthropic.claude-opus-4-8") >= baseline_score
 `,
     },
   },
+
+  // =========================================================================
+  // C1098 KESTREL OUTFITTERS TRACK (L22 - L29)
+  // =========================================================================
+  'lab-22': {
+    targetFiles: ['src/agent_loop.py'],
+    whatIsBroken:
+      'The refund limit lives only in the prompt (so ~1 in 40 large refunds slips through), the loop checks reply text instead of `stop_reason`, drops Claude’s assistant turn, and splits `tool_result` blocks across separate user messages.',
+    steps: [
+      'In `gate(name, args)`, block `issue_refund` when `args.get("amount", 0) > LIMIT` and return an actionable denial reason.',
+      'In `run_agent()`, append `{"role": "assistant", "content": r.content}` immediately after `client.messages.create(...)`.',
+      'Replace the text check with `if r.stop_reason != "tool_use": return r`.',
+      'Attach `"is_error": True` when `gate()` denies a call, and append all results in ONE message: `messages.append({"role": "user", "content": results})`.',
+    ],
+    files: {
+      'src/agent_loop.py': `LIMIT = 200  # SGD deterministic refund ceiling
+MAX_TURNS = 8  # runaway guard only
+
+
+def gate(name: str, args: dict):
+    """Deterministic pre-tool gate enforcing the SGD 200 refund ceiling in code."""
+    if name == "issue_refund" and args.get("amount", 0) > LIMIT:
+        return f"Denied: SGD {args['amount']} exceeds the SGD {LIMIT} limit. Call escalate for a supervisor."
+    return None
+
+
+def run_agent(client, messages: list, tools: list):
+    for _ in range(MAX_TURNS):
+        r = client.messages.create(
+            model="claude-sonnet-4-6",
+            max_tokens=2048,
+            tools=tools,
+            messages=messages,
+        )
+        messages.append({"role": "assistant", "content": r.content})
+        if r.stop_reason != "tool_use":
+            return r
+
+        results = []
+        for b in r.content:
+            if b.type != "tool_use":
+                continue
+            reason = gate(b.name, b.input)
+            if reason:
+                results.append({"type": "tool_result", "tool_use_id": b.id, "content": reason, "is_error": True})
+            else:
+                out = execute_tool(b.name, b.input)
+                results.append({"type": "tool_result", "tool_use_id": b.id, "content": out})
+        messages.append({"role": "user", "content": results})
+    return None
+`,
+    },
+  },
+
+  'lab-23': {
+    targetFiles: ['config.json', 'src/pinned_client.py'],
+    whatIsBroken:
+      '`config.json` uses a moving `"claude-sonnet-latest"` alias with no prompt hash, while `src/pinned_client.py` skips SHA-256 verification, forgets earlier turns (stateless API), and fails to log `request_id`.',
+    steps: [
+      'Open `config.json`: pin `"model": "claude-sonnet-4-6"`, add `"prompt_version": "1.2.0"`, and pin `"prompt_sha256"`.',
+      'Open `src/pinned_client.py`: verify `hashlib.sha256(prompt_text.encode()).hexdigest() == cfg["prompt_sha256"]` and raise `ValueError` on mismatch.',
+      'Append user and assistant messages to `history`, send `messages=history`, and log `model`, `prompt_version`, and `request_id`.',
+    ],
+    files: {
+      'config.json': `{
+  "model": "claude-sonnet-4-6",
+  "prompt_file": "prompts/triage.txt",
+  "prompt_version": "1.2.0",
+  "prompt_sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+}
+`,
+      'src/pinned_client.py': `import hashlib
+import json
+
+
+def load_verified_prompt(cfg: dict, prompt_text: str) -> str:
+    digest = hashlib.sha256(prompt_text.encode("utf-8")).hexdigest()
+    if digest != cfg["prompt_sha256"]:
+        raise ValueError(f"Prompt hash mismatch: expected {cfg['prompt_sha256']}, got {digest}")
+    return prompt_text
+
+
+def send_turn(client, cfg: dict, history: list, user_text: str, prompt_text: str):
+    system_prompt = load_verified_prompt(cfg, prompt_text)
+    history.append({"role": "user", "content": user_text})
+    resp = client.messages.create(
+        model=cfg["model"],
+        max_tokens=512,
+        system=system_prompt,
+        messages=history,
+    )
+    reply_text = resp.content[0].text
+    history.append({"role": "assistant", "content": reply_text})
+    audit_log = {
+        "model": cfg["model"],
+        "prompt_version": cfg["prompt_version"],
+        "request_id": getattr(resp, "_request_id", None),
+    }
+    print(json.dumps(audit_log))
+    return reply_text
+`,
+    },
+  },
+
+  'lab-24': {
+    targetFiles: ['src/async_worker.py'],
+    whatIsBroken:
+      'Tickets run sequentially on the synchronous `Anthropic()` client with no concurrency cap, and `issue_refund()` ignores `idempotency_key` so retrying after a timeout charges the customer twice.',
+    steps: [
+      'In `issue_refund()`, return `PROCESSED_REFUNDS[idempotency_key]` if already processed, otherwise store and return the receipt.',
+      'In `process_all_tickets()`, switch to `anthropic.AsyncAnthropic()`, cap concurrency with `sem = asyncio.Semaphore(4)`, and fan out with `await asyncio.gather(...)`.',
+    ],
+    files: {
+      'src/async_worker.py': `import asyncio
+import anthropic
+
+PROCESSED_REFUNDS: dict[str, dict] = {}
+
+
+def issue_refund(order_id: str, amount: float, idempotency_key: str) -> dict:
+    if idempotency_key in PROCESSED_REFUNDS:
+        return PROCESSED_REFUNDS[idempotency_key]
+    receipt = {
+        "order_id": order_id,
+        "amount": amount,
+        "idempotency_key": idempotency_key,
+        "status": "refunded",
+    }
+    PROCESSED_REFUNDS[idempotency_key] = receipt
+    return receipt
+
+
+async def process_all_tickets(tickets: list[dict]):
+    client = anthropic.AsyncAnthropic()
+    sem = asyncio.Semaphore(4)
+
+    async def handle_one(ticket: dict):
+        async with sem:
+            return await client.messages.create(
+                model="claude-haiku-4-5-20251001",
+                max_tokens=256,
+                messages=[{"role": "user", "content": ticket["body"]}],
+            )
+
+    return await asyncio.gather(*(handle_one(t) for t in tickets))
+`,
+    },
+  },
+
+  'lab-25': {
+    targetFiles: ['scripts/ci_review.sh'],
+    whatIsBroken:
+      'The CI script runs Claude Code interactively (hanging in CI), uses unsafe `--dangerously-skip-permissions`, prints unstructured prose, and opens a fresh session instead of resuming `session_id`.',
+    steps: [
+      'Open `scripts/ci_review.sh` and remove `--dangerously-skip-permissions`.',
+      'Run the first audit with `claude -p "..." --output-format json --allowedTools "Read,Grep,Glob"`.',
+      'Extract `SESSION_ID=$(echo "$OUT" | jq -r .session_id)` and run the follow-up turn with `claude -p "..." --resume "$SESSION_ID" --output-format json`.',
+    ],
+    files: {
+      'scripts/ci_review.sh': `#!/usr/bin/env bash
+set -euo pipefail
+
+OUT=$(claude -p "Audit changed files for leaked keys and refund policy bugs" \\
+  --output-format json \\
+  --allowedTools "Read,Grep,Glob")
+
+SESSION_ID=$(echo "$OUT" | jq -r '.session_id')
+
+claude -p "Summarize the findings as 3 bullet points for the PR comment" \\
+  --resume "$SESSION_ID" \\
+  --output-format json \\
+  --allowedTools "Read,Grep,Glob"
+`,
+    },
+  },
+
+  'lab-26': {
+    targetFiles: ['src/error_triage.py'],
+    whatIsBroken:
+      '`classify_error()` blindly retries permanent `400/401/404` bugs, and `handle_reply()` ignores `stop_reason == "max_tokens"` (shipping half-cut sentences on HTTP 200).',
+    steps: [
+      'In `classify_error(err)`, return `"retry"` for `RateLimitError`, `OverloadedError`, `InternalServerError`, `APIConnectionError`, and `APITimeoutError`.',
+      'Return `"stop"` for `BadRequestError` (400), `AuthenticationError` (401), `PermissionDeniedError` (403), and `NotFoundError` (404).',
+      'In `handle_reply(resp)`, check `if resp.stop_reason == "max_tokens":` and return `{"status": "truncated", "action": "continue_or_raise_max_tokens", "text": text}`.',
+    ],
+    files: {
+      'src/error_triage.py': `import anthropic
+
+
+def classify_error(err) -> str:
+    if isinstance(
+        err,
+        (
+            anthropic.RateLimitError,
+            anthropic.OverloadedError,
+            anthropic.InternalServerError,
+            anthropic.APIConnectionError,
+            anthropic.APITimeoutError,
+        ),
+    ):
+        return "retry"
+    if isinstance(
+        err,
+        (
+            anthropic.BadRequestError,
+            anthropic.AuthenticationError,
+            anthropic.PermissionDeniedError,
+            anthropic.NotFoundError,
+        ),
+    ):
+        return "stop"
+    return "stop"
+
+
+def handle_reply(resp) -> dict:
+    text = "".join(b.text for b in resp.content if b.type == "text")
+    if resp.stop_reason == "max_tokens":
+        return {"status": "truncated", "action": "continue_or_raise_max_tokens", "text": text}
+    return {"status": "complete", "text": text}
+`,
+    },
+  },
+
+  'lab-27': {
+    targetFiles: ['src/budget_guard.py'],
+    whatIsBroken:
+      '`preflight_check()` uses a rough character guess instead of `client.messages.count_tokens()`, and `run_with_budget()` never accumulates USD cost or halts when `spent_usd >= max_budget_usd`.',
+    steps: [
+      'In `preflight_check()`, call `client.messages.count_tokens(model=model, messages=messages)` and reject payloads above `max_input_tokens`.',
+      'In `run_with_budget()`, check `if spent_usd >= max_budget_usd: raise BudgetExceededError(...)` before each call and add `(resp.usage.input_tokens * INPUT_PER_M + resp.usage.output_tokens * OUTPUT_PER_M) / 1_000_000` to `spent_usd`.',
+      'Run `/cost` in the terminal to inspect session cost telemetry.',
+    ],
+    files: {
+      'src/budget_guard.py': `INPUT_PER_M = 3.00   # USD per 1M input tokens
+OUTPUT_PER_M = 15.00 # USD per 1M output tokens
+
+
+class BudgetExceededError(RuntimeError):
+    pass
+
+
+def preflight_check(client, model: str, messages: list, max_input_tokens: int = 12000) -> int:
+    counted = client.messages.count_tokens(model=model, messages=messages)
+    if counted.input_tokens > max_input_tokens:
+        raise ValueError(f"Payload too large: {counted.input_tokens} > {max_input_tokens} tokens")
+    return counted.input_tokens
+
+
+def run_with_budget(client, model: str, messages: list, max_budget_usd: float = 0.05):
+    spent_usd = 0.0
+    for _ in range(10):
+        if spent_usd >= max_budget_usd:
+            raise BudgetExceededError(f"Session reached hard spend cap: \${spent_usd:.4f} >= \${max_budget_usd:.4f}")
+        preflight_check(client, model, messages)
+        resp = client.messages.create(model=model, max_tokens=1024, messages=messages)
+        spent_usd += (
+            resp.usage.input_tokens * INPUT_PER_M + resp.usage.output_tokens * OUTPUT_PER_M
+        ) / 1_000_000
+        if resp.stop_reason != "tool_use":
+            return resp, spent_usd
+    return None, spent_usd
+`,
+    },
+    requiredCommands: ['/cost'],
+  },
+
+  'lab-28': {
+    targetFiles: ['src/guardrails.py'],
+    whatIsBroken:
+      '`redact_pii()` passes raw emails, credit cards, and phone/ID numbers straight into prompts and logs, and `check_outbound_reply()` allows replies that leak PII or promise unapproved refunds over SGD 200.',
+    steps: [
+      'In `redact_pii()`, use `re.sub(...)` to scrub emails (`[REDACTED_EMAIL]`), credit-card numbers (`[REDACTED_CARD]`), NRIC/IDs (`[REDACTED_ID]`), and phone numbers (`[REDACTED_PHONE]`).',
+      'In `check_outbound_reply()`, check for leaked PII or unapproved refund guarantees > SGD 200 and return `{"allowed": False, "safe_reply": ...}` escalating to a supervisor.',
+    ],
+    files: {
+      'src/guardrails.py': `import re
+
+EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}")
+CARD_RE = re.compile(r"\\b(?:\\d{4}[- ]?){3}\\d{4}\\b")
+NRIC_RE = re.compile(r"\\b[STFG]\\d{7}[A-Z]\\b")
+PHONE_RE = re.compile(r"\\b(?:\\+?65[- ]?)?[689]\\d{3}[- ]?\\d{4}\\b")
+HIGH_REFUND_RE = re.compile(r"(?:SGD|\\$)\\s*([2-9]\\d{2}|\\d{4,})", re.IGNORECASE)
+
+
+def redact_pii(text: str) -> str:
+    clean = EMAIL_RE.sub("[REDACTED_EMAIL]", text)
+    clean = CARD_RE.sub("[REDACTED_CARD]", clean)
+    clean = NRIC_RE.sub("[REDACTED_ID]", clean)
+    clean = PHONE_RE.sub("[REDACTED_PHONE]", clean)
+    return clean
+
+
+def check_outbound_reply(reply: str) -> dict:
+    has_pii = bool(EMAIL_RE.search(reply) or CARD_RE.search(reply) or NRIC_RE.search(reply))
+    match = HIGH_REFUND_RE.search(reply)
+    exceeds_limit = bool(match and int(match.group(1)) > 200)
+    if has_pii or exceeds_limit:
+        return {
+            "allowed": False,
+            "safe_reply": "Thank you for contacting Kestrel Outfitters. A supervisor is reviewing your request and will follow up shortly.",
+        }
+    return {"allowed": True, "safe_reply": reply}
+`,
+    },
+  },
+
+  'lab-29': {
+    targetFiles: ['src/kestrel_mcp_server.py'],
+    whatIsBroken:
+      'Startup `print()` corrupts `stdio` JSON-RPC framing, unknown SKUs crash with a raw `KeyError` instead of recoverable `ToolError`, and the policy/reply template are mistakenly exposed as `@mcp.tool()`.',
+    steps: [
+      'Remove `print(...)` and configure `logging.basicConfig(stream=sys.stderr, level=logging.INFO)`.',
+      'In `check_stock(sku)`, check `if sku not in INVENTORY:` and `raise ToolError(...)` telling Claude how to recover.',
+      'Change `policy()` to `@mcp.resource("kestrel://policy")` (application-controlled) and `refund_reply()` to `@mcp.prompt()` (user-controlled).',
+    ],
+    files: {
+      'src/kestrel_mcp_server.py': `import logging
+import sys
+from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
+
+logging.basicConfig(stream=sys.stderr, level=logging.INFO, format="[kestrel-mcp] %(message)s")
+log = logging.getLogger("kestrel")
+
+INVENTORY = {"TENT-2P": {"name": "Alpine 2P Tent", "stock": 12}}
+mcp = MCPServer("kestrel", instructions="Kestrel Outfitters read-only inventory server.")
+
+
+@mcp.tool()
+def check_stock(sku: str) -> dict:
+    """Check stock for one product SKU (model-controlled tool)."""
+    if sku not in INVENTORY:
+        raise ToolError(f"Unknown SKU '{sku}'. Valid SKUs: {', '.join(INVENTORY)}. Try again with a valid SKU.")
+    return INVENTORY[sku]
+
+
+@mcp.resource("kestrel://policy", name="support-policy", mime_type="text/markdown")
+def policy() -> str:
+    """Support policy attached by the host application as context."""
+    return "Refunds up to SGD 200 within 30 days."
+
+
+@mcp.prompt()
+def refund_reply(order_id: str) -> str:
+    """User-invoked slash template for refund replies."""
+    return f"Draft a polite refund reply for order {order_id} following kestrel://policy."
+
+
+if __name__ == "__main__":
+    log.info("Starting Kestrel MCP server on stdio")
+    mcp.run(transport="stdio")
+`,
+    },
+  },
 };

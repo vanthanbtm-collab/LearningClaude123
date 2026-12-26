@@ -14,21 +14,32 @@ import {
   List,
   Play,
   RotateCcw,
+  ShieldAlert,
   ShieldCheck,
   Sparkles,
   Zap,
 } from 'lucide-react';
 import type { CourseModule } from '../../types/curriculum';
-import type { MockExamAttempt, QuizQuestion } from '../../types/quiz';
+import type { CcdvfDomainId, MockExamAttempt, QuizQuestion } from '../../types/quiz';
 import type { UserProgressState } from '../../types/progress';
 import {
   buildDiagnosticStudyPlan,
+  computeScaledScore,
   evaluateExamSummary,
+  inferCcdvfDomain,
+  pickCcdvfBlueprintExam,
   pickModuleDiagnosticQuestions,
   pickSmartSprintQuestions,
   type SavedQuestionSelection,
 } from '../../utils/practice';
+import {
+  C1098_FLASHCARDS,
+  C1098_TRAP_DRILLS,
+  CCDVF_DOMAINS,
+  CCDVF_EXAM_SPEC,
+} from '../../data/c1098-blueprint';
 import { QuestionCard } from './QuestionCard';
+import { TrapAndFlashDrills } from './TrapAndFlashDrills';
 
 interface QuizHubViewProps {
   modules: CourseModule[];
@@ -45,7 +56,7 @@ interface QuizHubViewProps {
   onLaunchLab: (labId: string) => void;
 }
 
-type QuizViewMode = 'browse' | 'diagnostic' | 'sprint' | 'module-test' | 'mock-exam' | 'weak-review';
+type QuizViewMode = 'browse' | 'traps-flash' | 'diagnostic' | 'sprint' | 'module-test' | 'mock-exam' | 'weak-review';
 type StatusFilter = 'all' | 'unanswered' | 'missed' | 'mastered';
 
 function shuffle<T>(arr: T[]): T[] {
@@ -75,10 +86,12 @@ export const QuizHubView: React.FC<QuizHubViewProps> = ({
     autoStartDiagnosticModule ? 'diagnostic' : autoStartMock ? 'mock-exam' : 'browse'
   );
   const [moduleFilter, setModuleFilter] = useState<string>(initialModuleFilter);
+  const [domainFilter, setDomainFilter] = useState<'all' | CcdvfDomainId>('all');
   const [clusterFilter, setClusterFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [difficultyFilter, setDifficultyFilter] = useState<'all' | QuizQuestion['difficulty']>('all');
   const [onlyNative, setOnlyNative] = useState(false);
+  const [onlyC1098, setOnlyC1098] = useState(false);
   const [browseLayout, setBrowseLayout] = useState<'focus' | 'list'>('focus');
   const [focusIdx, setFocusIdx] = useState(0);
 
@@ -90,8 +103,9 @@ export const QuizHubView: React.FC<QuizHubViewProps> = ({
   const [examActive, setExamActive] = useState(false);
   const [examFinished, setExamFinished] = useState(false);
   const [examTargetModule, setExamTargetModule] = useState<string | null>(null);
-  const [examTotalDurationSec, setExamTotalDurationSec] = useState(90 * 60);
-  const [secondsLeft, setSecondsLeft] = useState(90 * 60);
+  const [examVariant, setExamVariant] = useState<'ccdvf-53' | 'course-60'>('ccdvf-53');
+  const [examTotalDurationSec, setExamTotalDurationSec] = useState(120 * 60);
+  const [secondsLeft, setSecondsLeft] = useState(120 * 60);
   const [examStartedAt, setExamStartedAt] = useState<string>('');
 
   // Quick 10-Q Sprint state
@@ -116,6 +130,8 @@ export const QuizHubView: React.FC<QuizHubViewProps> = ({
   examQuestionsRef.current = examQuestions;
   const examTargetModuleRef = useRef(examTargetModule);
   examTargetModuleRef.current = examTargetModule;
+  const examVariantRef = useRef(examVariant);
+  examVariantRef.current = examVariant;
   const examTotalDurationRef = useRef(examTotalDurationSec);
   examTotalDurationRef.current = examTotalDurationSec;
   const examStartedAtRef = useRef(examStartedAt);
@@ -150,9 +166,28 @@ export const QuizHubView: React.FC<QuizHubViewProps> = ({
         durationSec: summary.durationSec,
         byModule: summary.byModule,
         missedQuestionIds: summary.missedQuestionIds,
+        examMode: examVariantRef.current,
+        scaledScore: summary.scaledScore,
+        byDomain: summary.byDomain,
       });
     }
   }, [onRecordMockExam, onRecordModuleExam]);
+
+  const startCcdvfBlueprintMock = useCallback(() => {
+    const picked = pickCcdvfBlueprintExam(questions);
+    setMode('mock-exam');
+    setExamTargetModule(null);
+    setExamVariant('ccdvf-53');
+    setExamQuestions(picked);
+    setExamIdx(0);
+    setExamResults({});
+    setExamSelections({});
+    setExamTotalDurationSec(CCDVF_EXAM_SPEC.durationMinutes * 60);
+    setSecondsLeft(CCDVF_EXAM_SPEC.durationMinutes * 60);
+    setExamStartedAt(new Date().toISOString());
+    setExamFinished(false);
+    setExamActive(true);
+  }, [questions]);
 
   const startCertificationMock = useCallback(() => {
     const weights: [string, number][] = [
@@ -169,6 +204,7 @@ export const QuizHubView: React.FC<QuizHubViewProps> = ({
     }
     setMode('mock-exam');
     setExamTargetModule(null);
+    setExamVariant('course-60');
     setExamQuestions(shuffle(picked));
     setExamIdx(0);
     setExamResults({});
@@ -232,9 +268,9 @@ export const QuizHubView: React.FC<QuizHubViewProps> = ({
 
   useEffect(() => {
     if (autoStartMock) {
-      startCertificationMock();
+      startCcdvfBlueprintMock();
     }
-  }, [autoStartMock, startCertificationMock]);
+  }, [autoStartMock, startCcdvfBlueprintMock]);
 
   useEffect(() => {
     if (autoStartDiagnosticModule) {
@@ -265,9 +301,11 @@ export const QuizHubView: React.FC<QuizHubViewProps> = ({
   const browsedQuestions = useMemo(() => {
     return questions.filter((q) => {
       if (moduleFilter !== 'all' && q.moduleId !== moduleFilter) return false;
+      if (domainFilter !== 'all' && inferCcdvfDomain(q) !== domainFilter) return false;
       if (clusterFilter !== 'all' && q.topicCluster !== clusterFilter) return false;
       if (difficultyFilter !== 'all' && q.difficulty !== difficultyFilter) return false;
       if (onlyNative && !q.isNativeCourseItem) return false;
+      if (onlyC1098 && q.source !== 'c1098') return false;
       if (statusFilter !== 'all') {
         const p = progress.quizzes.byQuestionId[q.id];
         if (statusFilter === 'unanswered' && p && p.attempts > 0) return false;
@@ -276,7 +314,7 @@ export const QuizHubView: React.FC<QuizHubViewProps> = ({
       }
       return true;
     });
-  }, [questions, moduleFilter, clusterFilter, difficultyFilter, onlyNative, statusFilter, progress.quizzes.byQuestionId]);
+  }, [questions, moduleFilter, domainFilter, clusterFilter, difficultyFilter, onlyNative, onlyC1098, statusFilter, progress.quizzes.byQuestionId]);
 
   // Keep Focus Drill index in bounds when filters narrow results
   useEffect(() => {
@@ -320,7 +358,7 @@ export const QuizHubView: React.FC<QuizHubViewProps> = ({
             Quizzes &amp; Active Practice
           </h1>
           <p className="text-sm text-[var(--ink-secondary)]">
-            {questions.length} graded items across all 5 modules ({masteredCount} mastered) — drill 1-by-1, run a 5-question Practice-First diagnostic, or take the 60-question Mock Exam.
+            {questions.length} graded items across 5 modules &amp; 8 official CCDV-F domains ({masteredCount} mastered) — plus {C1098_TRAP_DRILLS.length} trap drills, {C1098_FLASHCARDS.length} flashcards, and the 53-question CCDV-F Mock Exam.
           </p>
         </div>
 
@@ -336,11 +374,11 @@ export const QuizHubView: React.FC<QuizHubViewProps> = ({
 
           <button
             type="button"
-            onClick={startCertificationMock}
+            onClick={startCcdvfBlueprintMock}
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[var(--accent-terracotta)] hover:bg-[var(--accent-terracotta-hover)] text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
           >
             <Award className="w-4 h-4" />
-            60-Question Mock Exam
+            CCDV-F Mock (53 Q)
           </button>
         </div>
       </div>
@@ -361,6 +399,22 @@ export const QuizHubView: React.FC<QuizHubViewProps> = ({
         >
           <GraduationCap className="w-3.5 h-3.5" />
           Section Practice ({questions.length})
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setMode('traps-flash');
+            setExamActive(false);
+          }}
+          className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+            mode === 'traps-flash'
+              ? 'bg-[var(--ink-primary)] text-[var(--bg-canvas)]'
+              : 'bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]'
+          }`}
+        >
+          <ShieldAlert className="w-3.5 h-3.5 text-[var(--accent-sky)]" />
+          Trap &amp; Flash Drills ({C1098_TRAP_DRILLS.length + C1098_FLASHCARDS.length})
         </button>
 
         <button
@@ -450,6 +504,22 @@ export const QuizHubView: React.FC<QuizHubViewProps> = ({
               </select>
 
               <select
+                value={domainFilter}
+                onChange={(e) => {
+                  setDomainFilter(e.target.value as 'all' | CcdvfDomainId);
+                  setFocusIdx(0);
+                }}
+                className="px-3 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-xs font-medium text-[var(--ink-primary)] max-w-[230px]"
+              >
+                <option value="all">All 8 CCDV-F Domains</option>
+                {CCDVF_DOMAINS.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.id}: {d.name} ({d.weightPercent}%)
+                  </option>
+                ))}
+              </select>
+
+              <select
                 value={clusterFilter}
                 onChange={(e) => {
                   setClusterFilter(e.target.value);
@@ -510,6 +580,18 @@ export const QuizHubView: React.FC<QuizHubViewProps> = ({
                     className="accent-[var(--accent-terracotta)]"
                   />
                   Official Checkpoints Only
+                </label>
+                <label className="inline-flex items-center gap-1.5 text-xs text-[var(--accent-sky)] font-medium cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={onlyC1098}
+                    onChange={(e) => {
+                      setOnlyC1098(e.target.checked);
+                      setFocusIdx(0);
+                    }}
+                    className="accent-[var(--accent-sky)]"
+                  />
+                  C1098 Exam-Prep Only (41)
                 </label>
               </div>
 
@@ -1022,24 +1104,70 @@ export const QuizHubView: React.FC<QuizHubViewProps> = ({
         </div>
       )}
 
+      {/* MODE 1B: C1098 Spot-the-Trap & Self-Check Flashcards */}
+      {mode === 'traps-flash' && <TrapAndFlashDrills onJumpToLesson={onJumpToLesson} />}
+
       {/* MODE 4: Mock Exam Intro / History */}
       {mode === 'mock-exam' && !examActive && !examFinished && (
         <div className="space-y-6">
-          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6">
-            <h2 className="text-lg font-semibold text-[var(--ink-primary)] mb-2">
-              Claude Certified Developer — Full Mock Exam
-            </h2>
-            <p className="text-sm text-[var(--ink-secondary)] leading-relaxed mb-4">
-              Simulates a full certification exam: <strong>60 scenario-based questions</strong> weighted proportionally across all 5 modules (M1: 6, M2: 15, M3: 12, M4: 15, M5: 12) with a 90-minute countdown timer and domain readiness breakdown.
-            </p>
-            <button
-              type="button"
-              onClick={startCertificationMock}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[var(--accent-terracotta)] hover:bg-[var(--accent-terracotta-hover)] text-white text-sm font-semibold cursor-pointer"
-            >
-              <Play className="w-4 h-4 fill-current" />
-              Begin Timed Mock Exam
-            </button>
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            {/* Primary Recommended: Official CCDV-F Blueprint Mock */}
+            <div className="rounded-2xl border-2 border-[var(--accent-terracotta)]/50 bg-[var(--bg-surface)] p-6 flex flex-col justify-between gap-4">
+              <div>
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[var(--accent-clay-soft)] text-[var(--accent-terracotta)] text-[10.5px] font-bold uppercase tracking-wider mb-2">
+                  Recommended · Official Exam Guide {CCDVF_EXAM_SPEC.guideVersion}
+                </div>
+                <h2 className="text-lg font-semibold text-[var(--ink-primary)] mb-2">
+                  CCDV-F Official Blueprint Mock (53 Questions)
+                </h2>
+                <p className="text-xs sm:text-sm text-[var(--ink-secondary)] leading-relaxed mb-4">
+                  Matches the real Anthropic CCDV-F exam format: <strong>53 weighted questions</strong> across all <strong>8 official domains</strong>, <strong>120-minute timer</strong>, and <strong>720 / 1000 scaled pass score</strong> with a full 8-domain readiness report.
+                </p>
+                <div className="grid grid-cols-2 gap-1.5 text-[11px] text-[var(--ink-secondary)] mb-2">
+                  {CCDVF_DOMAINS.map((d) => (
+                    <div key={d.id} className="flex items-center justify-between px-2 py-1 rounded bg-[var(--bg-subtle)]">
+                      <span className="truncate font-medium">
+                        <strong className="font-mono-code text-[var(--ink-primary)]">{d.id}</strong> {d.name.split(' ')[0].replace(/,$/, '')}
+                      </span>
+                      <span className="font-mono-code text-[var(--accent-terracotta)] shrink-0 ml-1">
+                        {d.examItems}Q ({d.weightPercent}%)
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={startCcdvfBlueprintMock}
+                className="self-start inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[var(--accent-terracotta)] hover:bg-[var(--accent-terracotta-hover)] text-white text-sm font-semibold cursor-pointer"
+              >
+                <Play className="w-4 h-4 fill-current" />
+                Begin 53-Q CCDV-F Blueprint Mock
+              </button>
+            </div>
+
+            {/* Secondary: Existing 60-Q Course Comprehensive Mock */}
+            <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 flex flex-col justify-between gap-4">
+              <div>
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[var(--bg-subtle)] text-[var(--ink-secondary)] text-[10.5px] font-bold uppercase tracking-wider mb-2">
+                  Course Track · Modules 1–5
+                </div>
+                <h2 className="text-lg font-semibold text-[var(--ink-primary)] mb-2">
+                  Full Course Comprehensive Mock (60 Questions)
+                </h2>
+                <p className="text-xs sm:text-sm text-[var(--ink-secondary)] leading-relaxed mb-4">
+                  Tests deep mastery across all 5 course modules (M1: 6, M2: 15, M3: 12, M4: 15, M5: 12) with a <strong>90-minute timer</strong> and an 80% pass bar.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={startCertificationMock}
+                className="self-start inline-flex items-center gap-2 px-5 py-2.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] hover:bg-[var(--bg-canvas)] text-[var(--ink-primary)] text-sm font-semibold cursor-pointer"
+              >
+                <Play className="w-4 h-4 fill-current" />
+                Begin 60-Q Course Mock
+              </button>
+            </div>
           </div>
 
           {progress.quizzes.mockExams.length > 0 && (
@@ -1049,17 +1177,33 @@ export const QuizHubView: React.FC<QuizHubViewProps> = ({
                 {progress.quizzes.mockExams.map((att) => (
                   <div key={att.id} className="py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
                     <span className="text-[var(--ink-secondary)]">
-                      {new Date(att.completedAt).toLocaleString()} · {att.correctCount}/{att.totalQuestions} correct
+                      <strong className="text-[var(--ink-primary)]">
+                        {att.examMode === 'ccdvf-53' ? 'CCDV-F 53-Q' : 'Course 60-Q'}
+                      </strong>{' '}
+                      · {new Date(att.completedAt).toLocaleString()} · {att.correctCount}/{att.totalQuestions} correct
                     </span>
-                    <span
-                      className={`font-mono-code font-bold px-2.5 py-0.5 rounded-full ${
-                        att.scorePercent >= 80
-                          ? 'bg-[var(--accent-sage-soft)] text-[var(--accent-sage)]'
-                          : 'bg-[var(--accent-amber-soft)] text-[var(--accent-amber)]'
-                      }`}
-                    >
-                      {att.scorePercent}%
-                    </span>
+                    <div className="flex items-center gap-2">
+                      {att.scaledScore !== undefined && (
+                        <span
+                          className={`font-mono-code font-bold px-2.5 py-0.5 rounded-full ${
+                            att.scaledScore >= CCDVF_EXAM_SPEC.scaledPassMark
+                              ? 'bg-[var(--accent-sage-soft)] text-[var(--accent-sage)]'
+                              : 'bg-[var(--accent-amber-soft)] text-[var(--accent-amber)]'
+                          }`}
+                        >
+                          {att.scaledScore}/1000
+                        </span>
+                      )}
+                      <span
+                        className={`font-mono-code font-bold px-2.5 py-0.5 rounded-full ${
+                          att.scorePercent >= 80
+                            ? 'bg-[var(--accent-sage-soft)] text-[var(--accent-sage)]'
+                            : 'bg-[var(--accent-amber-soft)] text-[var(--accent-amber)]'
+                        }`}
+                      >
+                        {att.scorePercent}%
+                      </span>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -1074,7 +1218,11 @@ export const QuizHubView: React.FC<QuizHubViewProps> = ({
           <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <span className="font-mono-code text-xs font-bold px-2.5 py-1 rounded-lg bg-[var(--accent-clay-soft)] text-[var(--accent-terracotta)]">
-                {examTargetModule ? `${examTargetModule.toUpperCase()} Mastery Test` : 'Certification Mock Exam'}
+                {examTargetModule
+                  ? `${examTargetModule.toUpperCase()} Mastery Test`
+                  : examVariant === 'ccdvf-53'
+                    ? 'CCDV-F Official Blueprint Mock (53 Q)'
+                    : 'Course Comprehensive Mock (60 Q)'}
               </span>
               <span className="text-xs text-[var(--ink-secondary)]">
                 Answered {Object.keys(examResults).length} / {examQuestions.length}
@@ -1178,7 +1326,9 @@ export const QuizHubView: React.FC<QuizHubViewProps> = ({
             const total = examQuestions.length;
             const correct = examQuestions.filter((q) => examResults[q.id]).length;
             const pct = Math.round((correct / Math.max(1, total)) * 100);
-            const passed = pct >= 80;
+            const scaled = computeScaledScore(correct, total);
+            const isCcdvf = !examTargetModule && examVariant === 'ccdvf-53';
+            const passed = isCcdvf ? scaled >= CCDVF_EXAM_SPEC.scaledPassMark : pct >= 80;
             return (
               <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6">
                 <div className="flex flex-wrap items-center justify-between gap-4 mb-5">
@@ -1191,10 +1341,18 @@ export const QuizHubView: React.FC<QuizHubViewProps> = ({
                       }`}
                     >
                       <CheckCircle2 className="w-3.5 h-3.5" />
-                      {passed ? 'Certification Bar Cleared (≥ 80%)' : 'Keep Drilling — Target ≥ 80%'}
+                      {isCcdvf
+                        ? passed
+                          ? `CCDV-F Pass Mark Cleared (≥ ${CCDVF_EXAM_SPEC.scaledPassMark}/1000)`
+                          : `Keep Drilling — CCDV-F Pass Mark is ${CCDVF_EXAM_SPEC.scaledPassMark}/1000`
+                        : passed
+                          ? 'Certification Bar Cleared (≥ 80%)'
+                          : 'Keep Drilling — Target ≥ 80%'}
                     </div>
                     <h2 className="font-serif-display text-3xl text-[var(--ink-primary)]">
-                      Score: {pct}% ({correct}/{total})
+                      {isCcdvf
+                        ? `Scaled Score: ${scaled} / 1000 (${pct}% · ${correct}/${total})`
+                        : `Score: ${pct}% (${correct}/${total})`}
                     </h2>
                   </div>
                   <button
@@ -1202,7 +1360,9 @@ export const QuizHubView: React.FC<QuizHubViewProps> = ({
                     onClick={() =>
                       examTargetModule
                         ? startModuleMasteryTest(examTargetModule)
-                        : startCertificationMock()
+                        : examVariant === 'ccdvf-53'
+                          ? startCcdvfBlueprintMock()
+                          : startCertificationMock()
                     }
                     className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] text-xs font-semibold cursor-pointer"
                   >
@@ -1211,28 +1371,61 @@ export const QuizHubView: React.FC<QuizHubViewProps> = ({
                   </button>
                 </div>
 
-                {/* Per-module breakdown */}
-                <div className="grid grid-cols-1 sm:grid-cols-5 gap-3 mb-6">
-                  {modules.map((m) => {
-                    const mQs = examQuestions.filter((q) => q.moduleId === m.id);
-                    if (mQs.length === 0) return null;
-                    const mRight = mQs.filter((q) => examResults[q.id]).length;
-                    const mPct = Math.round((mRight / mQs.length) * 100);
-                    return (
-                      <div key={m.id} className="p-3 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)]">
-                        <div className="font-mono-code text-xs font-bold text-[var(--ink-primary)]">
-                          {m.shortLabel}
+                {/* 8-Domain CCDV-F Breakdown (for Blueprint Mock) OR Per-Module Breakdown */}
+                {isCcdvf ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
+                    {CCDVF_DOMAINS.map((dom) => {
+                      const dQs = examQuestions.filter((q) => inferCcdvfDomain(q) === dom.id);
+                      if (dQs.length === 0) return null;
+                      const dRight = dQs.filter((q) => examResults[q.id]).length;
+                      const dPct = Math.round((dRight / dQs.length) * 100);
+                      return (
+                        <div key={dom.id} className="p-3 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)]">
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="font-mono-code text-xs font-bold text-[var(--ink-primary)]">
+                              {dom.id} ({dom.weightPercent}%)
+                            </span>
+                            <span className="text-[11px] font-mono-code text-[var(--ink-muted)]">
+                              {dRight}/{dQs.length}
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-[var(--ink-secondary)] truncate mt-0.5">
+                            {dom.name}
+                          </div>
+                          <div
+                            className={`text-lg font-bold mt-1 ${
+                              dPct >= 75 ? 'text-[var(--accent-sage)]' : 'text-[var(--accent-terracotta)]'
+                            }`}
+                          >
+                            {dPct}%
+                          </div>
                         </div>
-                        <div className="text-lg font-bold text-[var(--accent-terracotta)] mt-0.5">
-                          {mPct}%
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-5 gap-3 mb-6">
+                    {modules.map((m) => {
+                      const mQs = examQuestions.filter((q) => q.moduleId === m.id);
+                      if (mQs.length === 0) return null;
+                      const mRight = mQs.filter((q) => examResults[q.id]).length;
+                      const mPct = Math.round((mRight / mQs.length) * 100);
+                      return (
+                        <div key={m.id} className="p-3 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)]">
+                          <div className="font-mono-code text-xs font-bold text-[var(--ink-primary)]">
+                            {m.shortLabel}
+                          </div>
+                          <div className="text-lg font-bold text-[var(--accent-terracotta)] mt-0.5">
+                            {mPct}%
+                          </div>
+                          <div className="text-[11px] text-[var(--ink-muted)]">
+                            {mRight}/{mQs.length} correct
+                          </div>
                         </div>
-                        <div className="text-[11px] text-[var(--ink-muted)]">
-                          {mRight}/{mQs.length} correct
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
+                      );
+                    })}
+                  </div>
+                )}
 
                 <h3 className="text-sm font-semibold text-[var(--ink-primary)] mb-3">
                   Missed Questions Review ({total - correct})

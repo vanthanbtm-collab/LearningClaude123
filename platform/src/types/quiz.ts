@@ -1,5 +1,7 @@
 export type QuestionFormat = 'single-choice' | 'multi-choice' | 'match-pairs' | 'fill-blank-code';
 
+export type CcdvfDomainId = 'D1' | 'D2' | 'D3' | 'D4' | 'D5' | 'D6' | 'D7' | 'D8';
+
 export interface QuizOption {
   id: string;         // "A", "B", "C", "D"
   text: string;
@@ -44,6 +46,11 @@ export interface QuizQuestion {
   codeBlanks?: CodeBlank[];
   explanation: string;      // Big-picture engineering takeaway
   relatedLabId?: string;    // Deep-link into Claude Code Studio
+  source?: 'course' | 'c1098';
+  examDomain?: CcdvfDomainId;
+  examSkill?: string;
+  examTrap?: string;
+  engineeringFix?: string;
 }
 
 export interface MockExamAttempt {
@@ -56,4 +63,7 @@ export interface MockExamAttempt {
   durationSec: number;
   byModule: Record<string, { correct: number; total: number }>;
   missedQuestionIds: string[];
+  examMode?: 'course-60' | 'ccdvf-53';
+  scaledScore?: number;
+  byDomain?: Record<string, { correct: number; total: number }>;
 }

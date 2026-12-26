@@ -123,11 +123,11 @@ describe('Context Meter, CLAUDE.md Dilution & Scoped Rules Engine', () => {
   });
 });
 
-describe('21 Practice Labs Integrity', () => {
-  it('registers all 21 labs with unique IDs and non-empty workspaces whose baseline fails verify()', () => {
-    expect(ALL_LABS.length).toBe(21);
+describe('29 Practice Labs Integrity (21 Course + 8 C1098 Kestrel)', () => {
+  it('registers all 29 labs with unique IDs and non-empty workspaces whose baseline fails verify()', () => {
+    expect(ALL_LABS.length).toBe(29);
     const ids = new Set(ALL_LABS.map((l) => l.id));
-    expect(ids.size).toBe(21);
+    expect(ids.size).toBe(29);
 
     for (const lab of ALL_LABS) {
       expect(lab.files.length).toBeGreaterThan(0);

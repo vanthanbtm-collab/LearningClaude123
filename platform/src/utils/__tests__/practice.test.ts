@@ -8,11 +8,21 @@ import { evaluatePermission, extractSettingsHierarchy } from '../../engine/permi
 import type { CurriculumData } from '../../types/curriculum';
 import {
   buildDiagnosticStudyPlan,
+  computeScaledScore,
   evaluateExamSummary,
+  inferCcdvfDomain,
+  pickCcdvfBlueprintExam,
   pickModuleDiagnosticQuestions,
   pickSmartSprintQuestions,
   validateJsonSyntax,
 } from '../practice';
+import {
+  C1098_FLASHCARDS,
+  C1098_RECAP_TABLES,
+  C1098_TRAP_DRILLS,
+  CCDVF_DOMAINS,
+  CCDVF_EXAM_SPEC,
+} from '../../data/c1098-blueprint';
 
 const curriculum = curriculumRaw as CurriculumData;
 
@@ -134,8 +144,8 @@ describe('Practice Helpers, Diagnostic & Live Lab Verifier Safety', () => {
     expect(totalScenarios).toBeGreaterThanOrEqual(36);
   });
 
-  it('verifies every single one of the 21 Worked Solutions passes 100% of its lab checks', () => {
-    expect(ALL_LABS).toHaveLength(21);
+  it('verifies every single one of the 29 Worked Solutions passes 100% of its lab checks', () => {
+    expect(ALL_LABS).toHaveLength(29);
 
     for (const lab of ALL_LABS) {
       const sol = LAB_SOLUTIONS[lab.id];
@@ -191,6 +201,37 @@ describe('Practice Helpers, Diagnostic & Live Lab Verifier Safety', () => {
         failedChecks,
         `Worked solution for ${lab.id} (${lab.code}) failed checks: ${failedChecks.map((c) => `${c.id}: ${c.detail}`).join(' | ')}`
       ).toHaveLength(0);
+    }
+  });
+
+  it('builds a weighted 53-question CCDV-F blueprint mock and verifies scaled score + C1098 drills', () => {
+    expect(ALL_LABS.length).toBe(29);
+    expect(CCDVF_DOMAINS.reduce((acc, d) => acc + d.examItems, 0)).toBe(CCDVF_EXAM_SPEC.totalItems);
+
+    const mockQs = pickCcdvfBlueprintExam(ALL_QUIZZES);
+    expect(mockQs).toHaveLength(53);
+    expect(new Set(mockQs.map((q) => q.id)).size).toBe(53);
+
+    for (const dom of CCDVF_DOMAINS) {
+      const domCount = mockQs.filter((q) => inferCcdvfDomain(q) === dom.id).length;
+      expect(domCount, `Expected ${dom.examItems} items for ${dom.id}`).toBe(dom.examItems);
+    }
+
+    expect(computeScaledScore(0, 53)).toBe(300);
+    expect(computeScaledScore(53, 53)).toBe(1000);
+    expect(computeScaledScore(32, 53)).toBeGreaterThanOrEqual(720);
+    expect(computeScaledScore(31, 53)).toBeLessThan(720);
+
+    expect(C1098_TRAP_DRILLS.length).toBe(90);
+    expect(C1098_FLASHCARDS.length).toBe(50);
+    expect(C1098_RECAP_TABLES.length).toBe(8);
+    for (const t of C1098_TRAP_DRILLS) {
+      expect(t.bestAnswer.trim().length).toBeGreaterThan(5);
+      expect(t.temptingAnswer.trim().length).toBeGreaterThan(5);
+    }
+    for (const f of C1098_FLASHCARDS) {
+      expect(f.question.trim().length).toBeGreaterThan(5);
+      expect(f.answer.trim().length).toBeGreaterThan(5);
     }
   });
 });

@@ -135,10 +135,12 @@ export interface LabScenarioPrompt {
 }
 
 export interface PracticeLab {
-  id: string;              // "lab-01" .. "lab-21"
-  code: string;            // "L01" .. "L21"
+  id: string;              // "lab-01" .. "lab-29"
+  code: string;            // "L01" .. "L29"
   moduleId: string;        // "m1" .. "m5"
   screenId: string;        // e.g. "m3-s02"
+  track?: 'course' | 'c1098';
+  examDomain?: string;     // e.g. "D1" .. "D8"
   title: string;
   subtitle: string;
   difficulty: 'Beginner' | 'Intermediate' | 'Production';
