@@ -11,9 +11,10 @@ import {
   Network,
   Play,
   Sparkles,
+  Table2,
   Terminal,
 } from 'lucide-react';
-import type { CourseModule } from '../../types/curriculum';
+import type { CourseModule, ReferenceTableEntry } from '../../types/curriculum';
 import type { QuizQuestion } from '../../types/quiz';
 import type { PracticeLab } from '../../types/studio';
 import type { UserProgressState } from '../../types/progress';
@@ -25,9 +26,11 @@ interface DashboardViewProps {
   modules: CourseModule[];
   questions: QuizQuestion[];
   labs: PracticeLab[];
+  tables: ReferenceTableEntry[];
   progress: UserProgressState;
   onOpenModule: (moduleId: string, screenId?: string) => void;
   onOpenModuleTerms: (moduleId: string) => void;
+  onOpenModuleTables: (moduleId: string) => void;
   onOpenModuleDiagnostic: (moduleId: string) => void;
   onOpenModuleQuiz: (moduleId: string) => void;
   onOpenMockExam: () => void;
@@ -92,9 +95,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   modules,
   questions,
   labs,
+  tables,
   progress,
   onOpenModule,
   onOpenModuleTerms,
+  onOpenModuleTables,
   onOpenModuleDiagnostic,
   onOpenModuleQuiz,
   onOpenMockExam,
@@ -256,6 +261,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             ).length;
             const modLabs = labs.filter((l) => l.moduleId === mod.id);
             const modLabsDone = modLabs.filter((l) => progress.labs.completedLabIds.includes(l.id)).length;
+            const modTablesCount = tables.filter((t) => t.moduleId === mod.id).length;
             const isComplete = modScreensDone === mod.screens.length && mod.screens.length > 0;
 
             return (
@@ -356,6 +362,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           Mind Map
                         </button>
                       )}
+
+                      <button
+                        type="button"
+                        onClick={() => onOpenModuleTables(mod.id)}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg border border-[var(--accent-terracotta)]/30 bg-[var(--accent-clay-soft)]/50 hover:bg-[var(--accent-clay-soft)] text-[var(--accent-terracotta)] text-xs font-semibold transition-colors cursor-pointer"
+                      >
+                        <Table2 className="w-3.5 h-3.5" />
+                        Decision Tables ({modTablesCount})
+                      </button>
 
                       <button
                         type="button"

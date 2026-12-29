@@ -1,9 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { HighlightColor, TextHighlight, UserProgressState } from '../types/progress';
+import type { DecisionStudyProgress, HighlightColor, TextHighlight, UserProgressState } from '../types/progress';
 import type { MockExamAttempt } from '../types/quiz';
 import type { PermissionMode } from '../types/studio';
 
 const STORAGE_KEY = 'ccdf_platform_v1';
+
+const DEFAULT_DECISION_STUDY: DecisionStudyProgress = {
+  cardStatusById: {},
+  drillById: {},
+  bestStreak: 0,
+};
 
 const DEFAULT_STATE: UserProgressState = {
   version: 1,
@@ -36,6 +42,7 @@ const DEFAULT_STATE: UserProgressState = {
     liveApiEnabled: false,
     preferredModel: 'claude-sonnet-4-6',
   },
+  decisionStudy: DEFAULT_DECISION_STUDY,
 };
 
 function loadState(): UserProgressState {
@@ -51,6 +58,7 @@ function loadState(): UserProgressState {
         quizzes: { ...DEFAULT_STATE.quizzes, ...parsed.quizzes },
         labs: { ...DEFAULT_STATE.labs, ...parsed.labs },
         studio: { ...DEFAULT_STATE.studio, ...parsed.studio },
+        decisionStudy: { ...DEFAULT_DECISION_STUDY, ...(parsed.decisionStudy ?? {}) },
         lastRoute: { ...DEFAULT_STATE.lastRoute, ...parsed.lastRoute },
       };
     }
@@ -338,6 +346,60 @@ export function useProgressStore() {
     }));
   }, []);
 
+  const markDecisionCard = useCallback((cardId: string, status: 'mastered' | 'review') => {
+    setState((prev) => {
+      const current = prev.decisionStudy ?? DEFAULT_DECISION_STUDY;
+      return {
+        ...prev,
+        decisionStudy: {
+          ...current,
+          cardStatusById: {
+            ...current.cardStatusById,
+            [cardId]: status,
+          },
+        },
+      };
+    });
+  }, []);
+
+  const recordDecisionDrillAttempt = useCallback(
+    (drillId: string, isCorrect: boolean, currentStreak: number) => {
+      setState((prev) => {
+        const current = prev.decisionStudy ?? DEFAULT_DECISION_STUDY;
+        const existing = current.drillById[drillId] ?? {
+          attempts: 0,
+          correctCount: 0,
+          lastCorrect: false,
+          lastAnsweredAt: '',
+        };
+        return {
+          ...prev,
+          decisionStudy: {
+            ...current,
+            bestStreak: Math.max(current.bestStreak, currentStreak),
+            drillById: {
+              ...current.drillById,
+              [drillId]: {
+                attempts: existing.attempts + 1,
+                correctCount: existing.correctCount + (isCorrect ? 1 : 0),
+                lastCorrect: isCorrect,
+                lastAnsweredAt: new Date().toISOString(),
+              },
+            },
+          },
+        };
+      });
+    },
+    []
+  );
+
+  const resetDecisionStudyProgress = useCallback(() => {
+    setState((prev) => ({
+      ...prev,
+      decisionStudy: DEFAULT_DECISION_STUDY,
+    }));
+  }, []);
+
   const exportProgressJson = useCallback(() => {
     return JSON.stringify(state, null, 2);
   }, [state]);
@@ -353,6 +415,7 @@ export function useProgressStore() {
           quizzes: { ...DEFAULT_STATE.quizzes, ...parsed.quizzes },
           labs: { ...DEFAULT_STATE.labs, ...parsed.labs },
           studio: { ...DEFAULT_STATE.studio, ...parsed.studio },
+          decisionStudy: { ...DEFAULT_DECISION_STUDY, ...(parsed.decisionStudy ?? {}) },
         });
         return true;
       }
@@ -387,6 +450,9 @@ export function useProgressStore() {
     resetLabFiles,
     setLabMode,
     setLiveApiEnabled,
+    markDecisionCard,
+    recordDecisionDrillAttempt,
+    resetDecisionStudyProgress,
     exportProgressJson,
     importProgressJson,
     resetAllProgress,

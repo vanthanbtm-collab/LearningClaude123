@@ -14,6 +14,7 @@ import {
   FileCheck2,
   GraduationCap,
   Highlighter,
+  Layers,
   Lightbulb,
   Menu,
   MessageSquarePlus,
@@ -21,11 +22,12 @@ import {
   NotebookPen,
   Search,
   Sparkles,
+  Table2,
   Terminal,
   Trash2,
   X,
 } from 'lucide-react';
-import type { CourseModule, CourseScreen, ScreenKind } from '../../types/curriculum';
+import type { CourseModule, CourseScreen, ReferenceTableEntry, ScreenKind } from '../../types/curriculum';
 import type { QuizQuestion } from '../../types/quiz';
 import type { PracticeLab } from '../../types/studio';
 import type { HighlightColor, TextHighlight, UserProgressState } from '../../types/progress';
@@ -41,15 +43,23 @@ import { useKeywordHighlight } from '../shared/KeywordHighlight';
 import { getMindMapByModule } from '../../data/mindmaps';
 import { ContentBlockRenderer } from './ContentBlockRenderer';
 import { MindMapCard } from '../shared/MindMapViewer';
+import { DecisionTableCard } from '../shared/DecisionTableCard';
+import { DecisionTableTrainer } from '../shared/DecisionTableTrainer';
 import { QuestionCard } from '../quiz/QuestionCard';
+import {
+  buildDecisionFlashcards,
+  buildMatrixDrillQuestions,
+  buildScenarioDrillQuestions,
+} from '../../utils/decision-study';
 
 interface StudyHubViewProps {
   modules: CourseModule[];
   activeModuleId: string;
   activeScreenId: string;
-  initialContentMode?: 'read' | 'terms';
+  initialContentMode?: 'read' | 'terms' | 'tables';
   questions: QuizQuestion[];
   labs: PracticeLab[];
+  tables: ReferenceTableEntry[];
   progress: UserProgressState;
   onSelectScreen: (moduleId: string, screenId: string) => void;
   onToggleComplete: (screenId: string, force?: boolean) => void;
@@ -60,6 +70,8 @@ interface StudyHubViewProps {
   onUpdateHighlight: (screenId: string, highlightId: string, patch: { color?: HighlightColor; note?: string }) => void;
   onRecordAnswer: (questionId: string, isCorrect: boolean) => void;
   onToggleFlag: (questionId: string) => void;
+  onMarkDecisionCard: (cardId: string, status: 'mastered' | 'review') => void;
+  onRecordDecisionDrill: (drillId: string, isCorrect: boolean, currentStreak: number) => void;
   onOpenLab: (labId: string) => void;
 }
 
@@ -99,6 +111,7 @@ export const StudyHubView: React.FC<StudyHubViewProps> = ({
   initialContentMode = 'read',
   questions,
   labs,
+  tables,
   progress,
   onSelectScreen,
   onToggleComplete,
@@ -109,6 +122,8 @@ export const StudyHubView: React.FC<StudyHubViewProps> = ({
   onUpdateHighlight,
   onRecordAnswer,
   onToggleFlag,
+  onMarkDecisionCard,
+  onRecordDecisionDrill,
   onOpenLab,
 }) => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -116,10 +131,15 @@ export const StudyHubView: React.FC<StudyHubViewProps> = ({
     [activeModuleId]: true,
   });
   const [filterMode, setFilterMode] = useState<'all' | 'unread' | 'bookmarked' | 'highlighted'>('all');
-  const [contentMode, setContentMode] = useState<'read' | 'quiz' | 'mindmap' | 'terms'>(initialContentMode);
+  const [contentMode, setContentMode] = useState<'read' | 'tables' | 'quiz' | 'mindmap' | 'terms'>(initialContentMode);
   const [termScope, setTermScope] = useState<'module' | 'screen'>('module');
   const [termRoleFilter, setTermRoleFilter] = useState<'all' | KeywordRole>('all');
   const [termSearch, setTermSearch] = useState('');
+  const [tableScope, setTableScope] = useState<'lesson' | 'module'>(initialContentMode === 'tables' ? 'module' : 'lesson');
+  const [tableStudyMode, setTableStudyMode] = useState<'browse' | 'flashcards' | 'quiz'>('browse');
+  const [focusedStudyTable, setFocusedStudyTable] = useState<ReferenceTableEntry | null>(null);
+  const [tableSourceFilter, setTableSourceFilter] = useState<'all' | 'cheatsheet' | 'course'>('all');
+  const [tableSearch, setTableSearch] = useState('');
 
   // Highlighting UX state
   const [quickHighlightMode, setQuickHighlightMode] = useState(false);
@@ -144,6 +164,9 @@ export const StudyHubView: React.FC<StudyHubViewProps> = ({
   useEffect(() => {
     setExpandedModules((prev) => ({ ...prev, [activeModuleId]: true }));
     setContentMode(initialContentMode);
+    setTableScope(initialContentMode === 'tables' ? 'module' : 'lesson');
+    setTableStudyMode('browse');
+    setFocusedStudyTable(null);
     setSelectionToolbar(null);
     setActiveMarkPopover(null);
   }, [activeModuleId, activeScreenId, initialContentMode]);
@@ -352,6 +375,51 @@ export const StudyHubView: React.FC<StudyHubViewProps> = ({
         q.topicCluster.toLowerCase() === activeScreen.topicCluster.toLowerCase()
     );
   }, [questions, activeScreen, activeModule]);
+
+  const moduleTables = useMemo(
+    () => tables.filter((t) => t.moduleId === activeModule.id),
+    [tables, activeModule.id]
+  );
+
+  const lessonTables = useMemo(() => {
+    const clusterLower = activeScreen.topicCluster.toLowerCase();
+    const direct = moduleTables.filter((t) => t.screenId === activeScreen.id);
+    const sameCluster = moduleTables.filter(
+      (t) =>
+        t.screenId !== activeScreen.id &&
+        t.topicCluster.toLowerCase() === clusterLower
+    );
+    return [...direct, ...sameCluster];
+  }, [moduleTables, activeScreen]);
+
+  const effectiveTableScope =
+    tableScope === 'lesson' && lessonTables.length > 0 ? 'lesson' : 'module';
+
+  const filteredStudyTables = useMemo(() => {
+    const base = effectiveTableScope === 'lesson' ? lessonTables : moduleTables;
+    const q = tableSearch.trim().toLowerCase();
+    return base.filter((tbl) => {
+      if (tableSourceFilter === 'cheatsheet' && !tbl.isSupplemental) return false;
+      if (tableSourceFilter === 'course' && tbl.isSupplemental) return false;
+      if (!q) return true;
+      const scenarioText = (tbl.scenarios ?? [])
+        .map((sc) => `${sc.title} ${sc.situation} ${sc.decision}`)
+        .join(' ');
+      const hay = `${tbl.title} ${tbl.screenTitle} ${tbl.topicCluster} ${tbl.examTip ?? ''} ${scenarioText} ${tbl.headers.join(' ')} ${tbl.rows.flat().join(' ')}`.toLowerCase();
+      return hay.includes(q);
+    });
+  }, [effectiveTableScope, lessonTables, moduleTables, tableSourceFilter, tableSearch]);
+
+  const studyFlashcardCount = useMemo(
+    () => buildDecisionFlashcards(filteredStudyTables).length,
+    [filteredStudyTables]
+  );
+  const studyQuizCount = useMemo(
+    () =>
+      buildScenarioDrillQuestions(filteredStudyTables).length +
+      buildMatrixDrillQuestions(filteredStudyTables, 'reverse').length,
+    [filteredStudyTables]
+  );
 
   const linkedLabs = useMemo(
     () =>
@@ -776,6 +844,18 @@ export const StudyHubView: React.FC<StudyHubViewProps> = ({
                 </button>
                 <button
                   type="button"
+                  onClick={() => setContentMode('tables')}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                    contentMode === 'tables'
+                      ? 'bg-[var(--bg-surface)] text-[var(--accent-terracotta)] shadow-xs'
+                      : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
+                  }`}
+                >
+                  <Table2 className="w-3.5 h-3.5" />
+                  Decision Tables ({lessonTables.length > 0 ? `${lessonTables.length}/${moduleTables.length}` : moduleTables.length})
+                </button>
+                <button
+                  type="button"
                   onClick={() => setContentMode('quiz')}
                   className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                     contentMode === 'quiz'
@@ -827,8 +907,195 @@ export const StudyHubView: React.FC<StudyHubViewProps> = ({
             </div>
           </header>
 
-          {/* Content Body OR Inline Section Quiz OR Chapter Mind Map OR Module Term Explainer */}
-          {contentMode === 'terms' ? (
+          {/* Content Body OR Decision Tables OR Inline Section Quiz OR Chapter Mind Map OR Module Term Explainer */}
+          {contentMode === 'tables' ? (
+            <div className="space-y-5">
+              <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                  <div>
+                    <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--accent-terracotta)] mb-1">
+                      <Table2 className="w-3.5 h-3.5" />
+                      Engineering Decision Tables · {activeModule.shortLabel}
+                    </div>
+                    <h2 className="text-lg font-semibold text-[var(--ink-primary)]">
+                      {effectiveTableScope === 'lesson'
+                        ? `${activeScreen.topicCluster} — Lesson Cheat-Sheets`
+                        : `${activeModule.title} — All Decision Tables`}
+                    </h2>
+                    <p className="text-xs sm:text-sm text-[var(--ink-secondary)] mt-1 leading-relaxed">
+                      Every engineering choice, Watch-Out failure mode, and exam rule for this module distilled into scannable decision matrices with interactive practice scenarios.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--border-subtle)]">
+                  <div className="inline-flex rounded-xl p-1 bg-[var(--bg-subtle)] border border-[var(--border-subtle)]">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTableStudyMode('browse');
+                        setFocusedStudyTable(null);
+                      }}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                        tableStudyMode === 'browse'
+                          ? 'bg-[var(--bg-surface)] text-[var(--ink-primary)] shadow-xs'
+                          : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
+                      }`}
+                    >
+                      <Table2 className="w-3.5 h-3.5" />
+                      Tables ({filteredStudyTables.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTableStudyMode('flashcards')}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                        tableStudyMode === 'flashcards'
+                          ? 'bg-[var(--bg-surface)] text-[var(--accent-terracotta)] shadow-xs'
+                          : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
+                      }`}
+                    >
+                      <Layers className="w-3.5 h-3.5" />
+                      Flashcards ({studyFlashcardCount})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTableStudyMode('quiz')}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                        tableStudyMode === 'quiz'
+                          ? 'bg-[var(--bg-surface)] text-[var(--accent-terracotta)] shadow-xs'
+                          : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
+                      }`}
+                    >
+                      <GraduationCap className="w-3.5 h-3.5" />
+                      Quiz ({studyQuizCount})
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 pt-2 border-t border-[var(--border-subtle)]">
+                  <div className="inline-flex rounded-xl p-0.5 bg-[var(--bg-subtle)] border border-[var(--border-subtle)] self-start">
+                    {lessonTables.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTableScope('lesson');
+                          setFocusedStudyTable(null);
+                        }}
+                        className={`px-3 py-1 rounded-lg text-xs font-medium cursor-pointer transition-colors ${
+                          effectiveTableScope === 'lesson'
+                            ? 'bg-[var(--bg-surface)] text-[var(--ink-primary)] shadow-xs font-semibold'
+                            : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
+                        }`}
+                      >
+                        This Lesson ({lessonTables.length})
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTableScope('module');
+                        setFocusedStudyTable(null);
+                      }}
+                      className={`px-3 py-1 rounded-lg text-xs font-medium cursor-pointer transition-colors ${
+                        effectiveTableScope === 'module'
+                          ? 'bg-[var(--bg-surface)] text-[var(--ink-primary)] shadow-xs font-semibold'
+                          : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
+                      }`}
+                    >
+                      All {activeModule.shortLabel} ({moduleTables.length})
+                    </button>
+                  </div>
+
+                  <div className="inline-flex rounded-xl p-0.5 bg-[var(--bg-subtle)] border border-[var(--border-subtle)] self-start">
+                    {(
+                      [
+                        ['all', 'All'],
+                        ['cheatsheet', 'Cheat-Sheets'],
+                        ['course', 'Course'],
+                      ] as const
+                    ).map(([key, label]) => (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => {
+                          setTableSourceFilter(key);
+                          setFocusedStudyTable(null);
+                        }}
+                        className={`px-2.5 py-1 rounded-lg text-xs font-medium cursor-pointer transition-colors ${
+                          tableSourceFilter === key
+                            ? 'bg-[var(--bg-surface)] text-[var(--ink-primary)] shadow-xs font-semibold'
+                            : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="relative flex-1 min-w-[180px]">
+                    <Search className="w-3.5 h-3.5 text-[var(--ink-muted)] absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={tableSearch}
+                      onChange={(e) => setTableSearch(e.target.value)}
+                      placeholder="Filter decision tables, rules, or scenarios…"
+                      className="w-full pl-8 pr-3 py-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-xs text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:outline-none focus:border-[var(--accent-terracotta)]"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {tableStudyMode !== 'browse' ? (
+                <DecisionTableTrainer
+                  mode={tableStudyMode}
+                  tables={filteredStudyTables}
+                  focusedTable={focusedStudyTable}
+                  onClearFocusTable={() => setFocusedStudyTable(null)}
+                  decisionStudy={progress.decisionStudy}
+                  onMarkCard={onMarkDecisionCard}
+                  onRecordDrill={onRecordDecisionDrill}
+                  onJumpToLesson={(modId, scrId) => {
+                    onSelectScreen(modId, scrId);
+                    setContentMode('read');
+                  }}
+                />
+              ) : filteredStudyTables.length === 0 ? (
+                <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-8 text-center text-sm text-[var(--ink-muted)]">
+                  No decision tables match your filter. Try switching to All {activeModule.shortLabel} or clearing the search.
+                </div>
+              ) : (
+                <div className="space-y-5">
+                  {filteredStudyTables.map((tbl) => (
+                    <DecisionTableCard
+                      key={tbl.id}
+                      table={tbl}
+                      anchorPrefix="study-tbl-"
+                      highlightBadge={tbl.screenId === activeScreen.id ? 'Exact Screen Match' : undefined}
+                      actionLabel={tbl.screenId === activeScreen.id ? 'Back to Lesson' : 'Open Lesson'}
+                      onPracticeFlashcards={(t) => {
+                        setFocusedStudyTable(t);
+                        setTableStudyMode('flashcards');
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      }}
+                      onPracticeQuiz={(t) => {
+                        setFocusedStudyTable(t);
+                        setTableStudyMode('quiz');
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      }}
+                      onJumpToLesson={(modId, scrId) => {
+                        if (scrId === activeScreen.id) {
+                          setContentMode('read');
+                        } else {
+                          onSelectScreen(modId, scrId);
+                          setContentMode('read');
+                        }
+                      }}
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : contentMode === 'terms' ? (
             <div className="space-y-5">
               {/* Explainer Intro + Hover Toggle */}
               <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-4">

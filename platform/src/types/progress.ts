@@ -20,6 +20,19 @@ export interface QuestionProgress {
   flagged: boolean;
 }
 
+export interface DecisionDrillProgress {
+  attempts: number;
+  correctCount: number;
+  lastCorrect: boolean;
+  lastAnsweredAt: string;
+}
+
+export interface DecisionStudyProgress {
+  cardStatusById: Record<string, 'mastered' | 'review'>;
+  drillById: Record<string, DecisionDrillProgress>;
+  bestStreak: number;
+}
+
 export interface UserProgressState {
   version: 1;
   theme: 'editorial-light' | 'dark';
@@ -51,4 +64,5 @@ export interface UserProgressState {
     liveApiEnabled: boolean;
     preferredModel: string;
   };
+  decisionStudy?: DecisionStudyProgress;
 }

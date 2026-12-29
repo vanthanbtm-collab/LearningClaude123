@@ -37,7 +37,7 @@ export function App() {
   const [activeTab, setActiveTab] = useState<NavTab>(store.state.lastRoute.tab ?? 'dashboard');
   const [activeModuleId, setActiveModuleId] = useState<string>(store.state.lastRoute.moduleId ?? 'm1');
   const [activeScreenId, setActiveScreenId] = useState<string>(store.state.lastRoute.screenId ?? 'm1-s01');
-  const [studyInitialMode, setStudyInitialMode] = useState<'read' | 'terms'>('read');
+  const [studyInitialMode, setStudyInitialMode] = useState<'read' | 'terms' | 'tables'>('read');
   const [activeLabId, setActiveLabId] = useState<string>(store.state.lastRoute.labId ?? 'lab-01');
   const [quizModuleFilter, setQuizModuleFilter] = useState<string>('all');
   const [autoStartMock, setAutoStartMock] = useState<boolean>(false);
@@ -64,7 +64,7 @@ export function App() {
     store.setLastRoute({ tab });
   };
 
-  const openLesson = (moduleId: string, screenId?: string, initialMode: 'read' | 'terms' = 'read') => {
+  const openLesson = (moduleId: string, screenId?: string, initialMode: 'read' | 'terms' | 'tables' = 'read') => {
     const mod = curriculum.modules.find((m) => m.id === moduleId) ?? curriculum.modules[0];
     const targetScreen =
       screenId && mod.screens.some((s) => s.id === screenId)
@@ -149,9 +149,11 @@ export function App() {
             modules={curriculum.modules}
             questions={ALL_QUIZZES}
             labs={ALL_LABS}
+            tables={tables}
             progress={store.state}
             onOpenModule={openLesson}
             onOpenModuleTerms={(modId) => openLesson(modId, undefined, 'terms')}
+            onOpenModuleTables={(modId) => openLesson(modId, undefined, 'tables')}
             onOpenModuleDiagnostic={openModuleDiagnostic}
             onOpenModuleQuiz={openModuleQuiz}
             onOpenMockExam={openMockExam}
@@ -167,6 +169,7 @@ export function App() {
             initialContentMode={studyInitialMode}
             questions={ALL_QUIZZES}
             labs={ALL_LABS}
+            tables={tables}
             progress={store.state}
             onSelectScreen={(modId, scrId) => openLesson(modId, scrId)}
             onToggleComplete={store.toggleScreenComplete}
@@ -177,6 +180,8 @@ export function App() {
             onUpdateHighlight={store.updateHighlight}
             onRecordAnswer={store.recordQuestionAttempt}
             onToggleFlag={store.toggleQuestionFlag}
+            onMarkDecisionCard={store.markDecisionCard}
+            onRecordDecisionDrill={store.recordDecisionDrillAttempt}
             onOpenLab={openLab}
           />
         )}
@@ -223,7 +228,10 @@ export function App() {
           <ReferenceLibraryView
             glossary={glossary}
             tables={tables}
+            decisionStudy={store.state.decisionStudy}
             initialSearch={referenceSearch}
+            onMarkDecisionCard={store.markDecisionCard}
+            onRecordDecisionDrill={store.recordDecisionDrillAttempt}
             onJumpToLesson={openLesson}
           />
         )}
