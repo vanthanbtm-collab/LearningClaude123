@@ -1,14 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import curriculumRaw from '../../data/generated/curriculum.json';
-import type { CurriculumData } from '../../types/curriculum';
+import { ALL_DECISION_TABLES } from '../../data/decision-tables';
+import { ORIGINAL_GLOSSARY } from '../../data/glossary-original';
 import {
-  extractKeywordsFromBlocks,
   getAllCompiledKeywordMatches,
   getKeywordCatalogCount,
   segmentTextWithKeywords,
 } from '../keywords';
-
-const curriculum = curriculumRaw as CurriculumData;
 
 describe('Expanded Keyword Coverage & Plain-English Quality', () => {
   it('guarantees every compiled keyword has a clear Simple English explanation and summary', () => {
@@ -100,36 +97,24 @@ describe('Expanded Keyword Coverage & Plain-English Quality', () => {
     expect(rowMatches).not.toContain('index');
   });
 
-  it('preserves 100% text integrity and achieves strong coverage on previously sparse screens across all 108 screens', () => {
-    const countsById = new Map<string, number>();
-    let m5Total = 0;
-    let m5Screens = 0;
+  it('preserves 100% text integrity and achieves strong coverage across all Decision Tables and Master Glossary', () => {
+    let matchedTableCells = 0;
 
-    for (const mod of curriculum.modules) {
-      for (const scr of mod.screens) {
-        const kws = extractKeywordsFromBlocks(scr.blocks, 'all');
-        countsById.set(scr.id, kws.length);
-        if (mod.id === 'm5') {
-          m5Total += kws.length;
-          m5Screens += 1;
-        }
-        for (const blk of scr.blocks) {
-          if (blk.type === 'paragraph') {
-            const reconstructed = segmentTextWithKeywords(blk.text, 'all')
-              .map((s) => s.text)
-              .join('');
-            expect(reconstructed).toBe(blk.text);
-          }
+    for (const tbl of ALL_DECISION_TABLES) {
+      for (const row of tbl.rows) {
+        for (const cell of row) {
+          const segs = segmentTextWithKeywords(cell, 'all');
+          expect(segs.map((s) => s.text).join('')).toBe(cell);
+          if (segs.some((s) => s.keyword)) matchedTableCells++;
         }
       }
     }
 
-    // Previously sparse screens should now have rich keyword coverage
-    expect(countsById.get('m1-s05') ?? 0).toBeGreaterThanOrEqual(14);
-    expect(countsById.get('m2-s10') ?? 0).toBeGreaterThanOrEqual(14);
-    expect(countsById.get('m5-s07a') ?? 0).toBeGreaterThanOrEqual(11);
-    expect(countsById.get('m5-s07c') ?? 0).toBeGreaterThanOrEqual(10);
-    expect(countsById.get('m5-s11') ?? 0).toBeGreaterThanOrEqual(14);
-    expect(m5Total / Math.max(1, m5Screens)).toBeGreaterThanOrEqual(11);
+    for (const entry of ORIGINAL_GLOSSARY) {
+      const segs = segmentTextWithKeywords(entry.definition, 'all');
+      expect(segs.map((s) => s.text).join('')).toBe(entry.definition);
+    }
+
+    expect(matchedTableCells).toBeGreaterThanOrEqual(250);
   });
 });

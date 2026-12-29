@@ -1,6 +1,8 @@
 import type { DecisionScenario, ReferenceTableEntry } from '../types/curriculum';
 import { DECISION_SCENARIOS_BY_TABLE_ID } from './decision-scenarios';
+import { getCodeExampleForTable } from './decision-code-examples';
 import { EXTENDED_SUPPLEMENTAL_TABLES } from './decision-tables-extended';
+import { COMPLETE_MIGRATION_TABLES } from './decision-tables-complete';
 import { C1098_RECAP_TABLES } from './c1098-blueprint';
 import { C1098_QUIZZES } from './quizzes/c1098-quizzes';
 
@@ -796,8 +798,12 @@ function buildC1098TableScenarios(tableId: string): DecisionScenario[] {
 export const SUPPLEMENTAL_DECISION_TABLES: ReferenceTableEntry[] = [
   ...RAW_SUPPLEMENTAL_TABLES,
   ...EXTENDED_SUPPLEMENTAL_TABLES,
+  ...COMPLETE_MIGRATION_TABLES,
   ...C1098_RECAP_TABLES,
 ].map((tbl) => ({
   ...tbl,
   scenarios: DECISION_SCENARIOS_BY_TABLE_ID[tbl.id] ?? buildC1098TableScenarios(tbl.id),
+  codeExample: tbl.codeExample ?? getCodeExampleForTable(tbl.id),
 }));
+
+export const ALL_DECISION_TABLES: ReferenceTableEntry[] = SUPPLEMENTAL_DECISION_TABLES;

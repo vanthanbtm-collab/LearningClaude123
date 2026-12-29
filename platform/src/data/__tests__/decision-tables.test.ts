@@ -1,20 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import curriculumRaw from '../generated/curriculum.json';
-import tablesRaw from '../generated/tables.json';
-import type { CurriculumData, ReferenceTableEntry } from '../../types/curriculum';
-import { SUPPLEMENTAL_DECISION_TABLES } from '../decision-tables';
+import { COURSE_MODULES } from '../modules';
+import { ALL_DECISION_TABLES, SUPPLEMENTAL_DECISION_TABLES } from '../decision-tables';
 
-const curriculum = curriculumRaw as CurriculumData;
-const courseTables = tablesRaw as ReferenceTableEntry[];
-const allTables: ReferenceTableEntry[] = [...SUPPLEMENTAL_DECISION_TABLES, ...courseTables];
+const allTables = ALL_DECISION_TABLES;
 
 describe('Decision Tables & Scenarios Completeness & Integrity', () => {
-  it('has unique table IDs, valid screenIds, well-formed rows, and rich interactive scenarios', () => {
-    const validScreenIds = new Set(curriculum.modules.flatMap((m) => m.screens.map((s) => s.id)));
+  it('has unique table IDs, valid screenIds, well-formed rows, code examples, and rich interactive scenarios', () => {
+    const validScreenIds = new Set(COURSE_MODULES.flatMap((m) => m.screens.map((s) => s.id)));
     const ids = new Set<string>();
 
-    expect(SUPPLEMENTAL_DECISION_TABLES.length).toBeGreaterThanOrEqual(40);
-    expect(allTables.length).toBeGreaterThanOrEqual(75);
+    expect(SUPPLEMENTAL_DECISION_TABLES.length).toBeGreaterThanOrEqual(53);
+    expect(allTables.length).toBeGreaterThanOrEqual(53);
 
     let totalScenarios = 0;
     const scenarioIds = new Set<string>();
@@ -33,6 +29,7 @@ describe('Decision Tables & Scenarios Completeness & Integrity', () => {
 
       if (tbl.isSupplemental) {
         expect(tbl.examTip && tbl.examTip.length > 15, `Missing examTip on ${tbl.id}`).toBe(true);
+        expect(tbl.codeExample && tbl.codeExample.code.length > 30, `Missing codeExample on ${tbl.id}`).toBe(true);
         const scenarios = tbl.scenarios ?? [];
         expect(scenarios.length, `Expected >= 2 scenarios on ${tbl.id}`).toBeGreaterThanOrEqual(2);
 
@@ -49,7 +46,7 @@ describe('Decision Tables & Scenarios Completeness & Integrity', () => {
       }
     }
 
-    expect(totalScenarios).toBeGreaterThanOrEqual(85);
+    expect(totalScenarios).toBeGreaterThanOrEqual(106);
   });
 
   it('covers every core teaching screen across all 5 modules with at least one curated Decision Table', () => {
@@ -65,7 +62,7 @@ describe('Decision Tables & Scenarios Completeness & Integrity', () => {
       entry.clusters.add(tbl.topicCluster.toLowerCase());
     }
 
-    for (const mod of curriculum.modules) {
+    for (const mod of COURSE_MODULES) {
       const entry = curatedScreenOrClusterByModule.get(mod.id)!;
       const teachingScreens = mod.screens.filter((s) => s.kind === 'teaching');
       expect(teachingScreens.length).toBeGreaterThan(0);

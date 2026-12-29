@@ -340,7 +340,7 @@ export const TrapAndFlashDrills: React.FC<TrapAndFlashDrillsProps> = ({ onJumpTo
               onClick={() => onJumpToLesson(activeTrap.moduleId, activeTrap.screenId)}
               className="inline-flex items-center gap-1 text-xs font-medium text-[var(--ink-muted)] hover:text-[var(--accent-terracotta)] cursor-pointer"
             >
-              Review Related Lesson
+              View Decision Table
               <ArrowUpRight className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -449,7 +449,7 @@ export const TrapAndFlashDrills: React.FC<TrapAndFlashDrillsProps> = ({ onJumpTo
               onClick={() => onJumpToLesson(activeCard.moduleId, activeCard.screenId)}
               className="inline-flex items-center gap-1 text-xs font-medium text-[var(--ink-muted)] hover:text-[var(--accent-terracotta)] cursor-pointer"
             >
-              Review Related Lesson
+              View Decision Table
               <ArrowUpRight className="w-3.5 h-3.5" />
             </button>
           </div>

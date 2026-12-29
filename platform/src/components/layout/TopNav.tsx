@@ -1,23 +1,25 @@
 import React, { useRef, useState } from 'react';
 import {
-  BookOpen,
+  BookMarked,
   CheckCircle2,
   Download,
   GraduationCap,
   LayoutDashboard,
-  Library,
   Moon,
+  Network,
   RotateCcw,
   Search,
   Settings,
   Sparkles,
   Sun,
+  Table2,
   Terminal,
   Upload,
   X,
 } from 'lucide-react';
+import { ACTIVE_TRACK } from '../../data/tracks';
 
-export type NavTab = 'dashboard' | 'study' | 'quiz' | 'studio' | 'reference';
+export type NavTab = 'dashboard' | 'tables' | 'mindmaps' | 'quiz' | 'studio' | 'glossary';
 
 interface TopNavProps {
   activeTab: NavTab;
@@ -35,10 +37,11 @@ interface TopNavProps {
 
 const NAV_ITEMS: { id: NavTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: 'dashboard', label: 'Overview', icon: LayoutDashboard },
-  { id: 'study', label: 'Study Hub', icon: BookOpen },
-  { id: 'quiz', label: 'Quizzes', icon: GraduationCap },
-  { id: 'studio', label: 'Claude Code Studio', icon: Terminal },
-  { id: 'reference', label: 'Glossary & Tables', icon: Library },
+  { id: 'tables', label: 'Decision Tables', icon: Table2 },
+  { id: 'mindmaps', label: 'Mind Maps', icon: Network },
+  { id: 'quiz', label: 'Quizzes & Mock', icon: GraduationCap },
+  { id: 'studio', label: 'Code Studio', icon: Terminal },
+  { id: 'glossary', label: 'Glossary', icon: BookMarked },
 ];
 
 export const TopNav: React.FC<TopNavProps> = ({
@@ -64,7 +67,7 @@ export const TopNav: React.FC<TopNavProps> = ({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `claude-dev-progress-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `claude-cert-mastery-progress-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -95,11 +98,11 @@ export const TopNav: React.FC<TopNavProps> = ({
               ✻
             </div>
             <div className="hidden xl:block leading-tight">
-              <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--ink-muted)]">
-                Anthropic Prep
+              <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--accent-terracotta)]">
+                {ACTIVE_TRACK.code} · Exam Prep
               </div>
               <div className="text-[13px] font-semibold text-[var(--ink-primary)] group-hover:text-[var(--accent-terracotta)] transition-colors">
-                Claude Dev Foundations
+                Claude Cert Mastery
               </div>
             </div>
           </button>
@@ -118,7 +121,7 @@ export const TopNav: React.FC<TopNavProps> = ({
                     isActive
                       ? item.id === 'studio'
                         ? 'bg-[#18181B] text-[#F29D80] shadow-xs'
-                        : 'bg-[var(--accent-clay-soft)] text-[var(--accent-terracotta)]'
+                        : 'bg-[var(--accent-clay-soft)] text-[var(--accent-terracotta)] font-semibold'
                       : 'text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)]'
                   }`}
                 >
@@ -135,7 +138,7 @@ export const TopNav: React.FC<TopNavProps> = ({
               type="button"
               onClick={onToggleAutoHighlightKeywords}
               aria-pressed={autoHighlightKeywords}
-              title="Auto-highlight important Claude Certified Developer keywords across lessons, quizzes, and reference tables"
+              title="Auto-highlight technical exam keywords across decision tables, mind maps, quizzes, and glossary"
               className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-all cursor-pointer whitespace-nowrap ${
                 autoHighlightKeywords
                   ? 'border-[var(--accent-terracotta)]/50 bg-[var(--accent-amber-soft)] text-[var(--accent-amber)] shadow-xs font-semibold'
@@ -155,7 +158,7 @@ export const TopNav: React.FC<TopNavProps> = ({
               className="hidden lg:inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/70 text-xs text-[var(--ink-muted)] hover:text-[var(--ink-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
             >
               <Search className="w-3.5 h-3.5" />
-              <span className="hidden 2xl:inline">Search notes, quizzes, labs…</span>
+              <span className="hidden 2xl:inline">Search tables, maps, quizzes, labs…</span>
               <span className="2xl:hidden">Search</span>
               <kbd className="px-1.5 py-0.5 text-[10px] font-mono-code rounded bg-[var(--bg-surface)] border border-[var(--border-subtle)]">
                 Ctrl K
@@ -173,7 +176,7 @@ export const TopNav: React.FC<TopNavProps> = ({
 
             <div
               className="hidden xl:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-[11px] font-medium text-[var(--ink-secondary)]"
-              title="Overall reading, quiz, and lab progress"
+              title="Overall decision table, quiz, and hands-on lab readiness"
             >
               <CheckCircle2 className="w-3.5 h-3.5 text-[var(--accent-sage)]" />
               <span>{overallCompletionPct}% Ready</span>
@@ -205,7 +208,7 @@ export const TopNav: React.FC<TopNavProps> = ({
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
           <div className="w-full max-w-md rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 shadow-xl">
             <div className="flex items-center justify-between mb-4">
-              <h2 className="text-lg font-semibold text-[var(--ink-primary)]">Progress & Data Backup</h2>
+              <h2 className="text-lg font-semibold text-[var(--ink-primary)]">Progress &amp; Data Backup</h2>
               <button
                 type="button"
                 onClick={() => setShowDataModal(false)}
@@ -215,7 +218,7 @@ export const TopNav: React.FC<TopNavProps> = ({
               </button>
             </div>
             <p className="text-sm text-[var(--ink-secondary)] mb-5 leading-relaxed">
-              Your reading progress, personal study notes, quiz mastery history, and Claude Code lab edits are stored locally in your browser. Export a JSON snapshot anytime to back up or transfer devices.
+              Your Decision Table flashcard mastery, quiz &amp; mock exam scores, and Code Studio lab progress are saved locally in your browser. Export a JSON snapshot anytime to back up or transfer devices.
             </p>
             <div className="space-y-3">
               <button
@@ -253,7 +256,7 @@ export const TopNav: React.FC<TopNavProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    if (window.confirm('Reset all reading progress, quiz history, notes, and lab overrides?')) {
+                    if (window.confirm('Reset all Decision Table mastery, quiz history, and lab overrides?')) {
                       onResetProgress();
                       setShowDataModal(false);
                     }

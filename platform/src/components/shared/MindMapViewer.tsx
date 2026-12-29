@@ -217,7 +217,7 @@ export const MindMapCard: React.FC<MindMapCardProps> = ({
               onClick={() => onJumpToModule(mindMap.moduleId)}
               className="text-xs font-semibold text-[var(--accent-terracotta)] hover:underline cursor-pointer shrink-0"
             >
-              Open Module →
+              View Decision Tables →
             </button>
           )}
         </div>

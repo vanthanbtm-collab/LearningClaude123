@@ -1,48 +1,71 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import curriculumRaw from './data/generated/curriculum.json';
-import glossaryRaw from './data/generated/glossary.json';
-import tablesRaw from './data/generated/tables.json';
-import type { CurriculumData, GlossaryEntry, ReferenceTableEntry } from './types/curriculum';
+import type { ReferenceTableEntry } from './types/curriculum';
+import { COURSE_MODULES } from './data/modules';
+import { ORIGINAL_GLOSSARY } from './data/glossary-original';
 import { ALL_QUIZZES } from './data/quizzes';
 import { ALL_LABS } from './data/labs';
-import { SUPPLEMENTAL_DECISION_TABLES } from './data/decision-tables';
+import { ALL_DECISION_TABLES } from './data/decision-tables';
 import { useProgressStore } from './store/useProgressStore';
 import { TopNav, type NavTab } from './components/layout/TopNav';
 import { CommandPalette } from './components/layout/CommandPalette';
 import { DashboardView } from './components/dashboard/DashboardView';
-import { StudyHubView } from './components/reader/StudyHubView';
 import { QuizHubView } from './components/quiz/QuizHubView';
 import { StudioView } from './components/studio/StudioView';
 import { ReferenceLibraryView } from './components/reference/ReferenceLibraryView';
 import { KeywordHighlightProvider } from './components/shared/KeywordHighlight';
 
-const curriculum = curriculumRaw as CurriculumData;
-const glossary = glossaryRaw as GlossaryEntry[];
 const MODULE_ORDER: Record<string, number> = { m1: 1, m2: 2, m3: 3, m4: 4, m5: 5 };
-const tables: ReferenceTableEntry[] = [
-  ...SUPPLEMENTAL_DECISION_TABLES,
-  ...(tablesRaw as ReferenceTableEntry[]),
-].sort((a, b) => {
-  const mDiff = (MODULE_ORDER[a.moduleId] ?? 99) - (MODULE_ORDER[b.moduleId] ?? 99);
-  if (mDiff !== 0) return mDiff;
-  // Show curated cheat-sheets first within each module, then extracted course tables
-  if (Boolean(a.isSupplemental) !== Boolean(b.isSupplemental)) {
-    return a.isSupplemental ? -1 : 1;
-  }
-  return 0;
+const tables: ReferenceTableEntry[] = [...ALL_DECISION_TABLES].sort((a, b) => {
+  return (MODULE_ORDER[a.moduleId] ?? 99) - (MODULE_ORDER[b.moduleId] ?? 99);
 });
+
+function normalizeSavedTab(rawTab: string | undefined): NavTab {
+  if (
+    rawTab === 'dashboard' ||
+    rawTab === 'tables' ||
+    rawTab === 'mindmaps' ||
+    rawTab === 'quiz' ||
+    rawTab === 'studio' ||
+    rawTab === 'glossary'
+  ) {
+    return rawTab;
+  }
+  if (rawTab === 'study' || rawTab === 'reference') return 'tables';
+  return 'dashboard';
+}
+
+function resolveBestTableForScreen(moduleId: string, screenId?: string): string | null {
+  const modTables = tables.filter((t) => t.moduleId === moduleId);
+  if (modTables.length === 0) return null;
+  if (screenId) {
+    const exactId = modTables.find((t) => t.id === screenId);
+    if (exactId) return exactId.id;
+    const exactScreen = modTables.find((t) => t.screenId === screenId);
+    if (exactScreen) return exactScreen.id;
+    const mod = COURSE_MODULES.find((m) => m.id === moduleId);
+    const scr = mod?.screens.find((s) => s.id === screenId);
+    if (scr) {
+      const sameCluster = modTables.find(
+        (t) => t.topicCluster.toLowerCase() === scr.topicCluster.toLowerCase()
+      );
+      if (sameCluster) return sameCluster.id;
+    }
+  }
+  return modTables[0].id;
+}
 
 export function App() {
   const store = useProgressStore();
-  const [activeTab, setActiveTab] = useState<NavTab>(store.state.lastRoute.tab ?? 'dashboard');
-  const [activeModuleId, setActiveModuleId] = useState<string>(store.state.lastRoute.moduleId ?? 'm1');
-  const [activeScreenId, setActiveScreenId] = useState<string>(store.state.lastRoute.screenId ?? 'm1-s01');
-  const [studyInitialMode, setStudyInitialMode] = useState<'read' | 'terms' | 'tables'>('read');
+  const [activeTab, setActiveTab] = useState<NavTab>(normalizeSavedTab(store.state.lastRoute.tab));
   const [activeLabId, setActiveLabId] = useState<string>(store.state.lastRoute.labId ?? 'lab-01');
   const [quizModuleFilter, setQuizModuleFilter] = useState<string>('all');
   const [autoStartMock, setAutoStartMock] = useState<boolean>(false);
   const [autoStartDiagnosticModule, setAutoStartDiagnosticModule] = useState<string | null>(null);
   const [referenceSearch, setReferenceSearch] = useState<string>('');
+  const [referenceModuleFilter, setReferenceModuleFilter] = useState<string>('all');
+  const [tableStudyMode, setTableStudyMode] = useState<'browse' | 'flashcards' | 'quiz'>('browse');
+  const [targetTableId, setTargetTableId] = useState<string | null>(null);
+  const [navTick, setNavTick] = useState<number>(0);
   const [searchOpen, setSearchOpen] = useState<boolean>(false);
 
   // Global Ctrl+K / Cmd+K search shortcut
@@ -60,21 +83,54 @@ export function App() {
   const navigateTab = (tab: NavTab) => {
     setAutoStartMock(false);
     setAutoStartDiagnosticModule(null);
+    if (tab === 'tables' || tab === 'mindmaps' || tab === 'glossary') {
+      setReferenceSearch('');
+      setReferenceModuleFilter('all');
+      setTargetTableId(null);
+      setTableStudyMode('browse');
+      setNavTick((n) => n + 1);
+    }
     setActiveTab(tab);
     store.setLastRoute({ tab });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const openLesson = (moduleId: string, screenId?: string, initialMode: 'read' | 'terms' | 'tables' = 'read') => {
-    const mod = curriculum.modules.find((m) => m.id === moduleId) ?? curriculum.modules[0];
-    const targetScreen =
-      screenId && mod.screens.some((s) => s.id === screenId)
-        ? screenId
-        : mod.screens[0]?.id ?? 'm1-s01';
-    setActiveModuleId(mod.id);
-    setActiveScreenId(targetScreen);
-    setStudyInitialMode(initialMode);
-    setActiveTab('study');
-    store.setLastRoute({ tab: 'study', moduleId: mod.id, screenId: targetScreen });
+  const openModuleTables = (
+    moduleId: string,
+    mode: 'browse' | 'flashcards' | 'quiz' = 'browse',
+    screenOrTableId?: string
+  ) => {
+    setReferenceSearch('');
+    setReferenceModuleFilter(moduleId);
+    setTableStudyMode(mode);
+    setTargetTableId(
+      moduleId === 'all' ? null : resolveBestTableForScreen(moduleId, screenOrTableId)
+    );
+    setNavTick((n) => n + 1);
+    setActiveTab('tables');
+    store.setLastRoute({ tab: 'tables', moduleId });
+    if (!screenOrTableId) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  const openModuleMindMaps = (moduleId: string = 'all') => {
+    setReferenceSearch('');
+    setReferenceModuleFilter(moduleId);
+    setTargetTableId(null);
+    setNavTick((n) => n + 1);
+    setActiveTab('mindmaps');
+    store.setLastRoute({ tab: 'mindmaps', moduleId });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const openGlossaryTerm = (term: string) => {
+    setReferenceModuleFilter('all');
+    setReferenceSearch(term);
+    setTargetTableId(null);
+    setNavTick((n) => n + 1);
+    setActiveTab('glossary');
+    store.setLastRoute({ tab: 'glossary' });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -109,13 +165,15 @@ export function App() {
   };
 
   const overallCompletionPct = useMemo(() => {
-    const readRatio = store.state.reading.completedScreenIds.length / Math.max(1, curriculum.totalScreens);
+    const cardStatus = store.state.decisionStudy?.cardStatusById ?? {};
+    const masteredTables = tables.filter((t) => cardStatus[`tblfc-${t.id}`] === 'mastered').length;
+    const tableRatio = masteredTables / Math.max(1, tables.length);
     const quizMastered = ALL_QUIZZES.filter(
       (q) => (store.state.quizzes.byQuestionId[q.id]?.correctCount ?? 0) > 0
     ).length;
     const quizRatio = quizMastered / Math.max(1, ALL_QUIZZES.length);
     const labRatio = store.state.labs.completedLabIds.length / Math.max(1, ALL_LABS.length);
-    return Math.round(((readRatio + quizRatio + labRatio) / 3) * 100);
+    return Math.round(((tableRatio + quizRatio + labRatio) / 3) * 100);
   }, [store.state]);
 
   const autoHighlightKeywords = Boolean(store.state.reading.autoHighlightKeywords);
@@ -128,131 +186,110 @@ export function App() {
       depth={keywordHighlightDepth}
       setDepth={store.setKeywordHighlightDepth}
     >
-    <div className="min-h-screen flex flex-col bg-[var(--bg-canvas)] text-[var(--ink-primary)]">
-      <TopNav
-        activeTab={activeTab}
-        onChangeTab={navigateTab}
-        onOpenSearch={() => setSearchOpen(true)}
-        theme={store.state.theme}
-        onToggleTheme={store.toggleTheme}
-        autoHighlightKeywords={autoHighlightKeywords}
-        onToggleAutoHighlightKeywords={store.toggleAutoHighlightKeywords}
-        overallCompletionPct={overallCompletionPct}
-        onExportJson={store.exportProgressJson}
-        onImportJson={store.importProgressJson}
-        onResetProgress={store.resetAllProgress}
-      />
+      <div className="min-h-screen flex flex-col bg-[var(--bg-canvas)] text-[var(--ink-primary)]">
+        <TopNav
+          activeTab={activeTab}
+          onChangeTab={navigateTab}
+          onOpenSearch={() => setSearchOpen(true)}
+          theme={store.state.theme}
+          onToggleTheme={store.toggleTheme}
+          autoHighlightKeywords={autoHighlightKeywords}
+          onToggleAutoHighlightKeywords={store.toggleAutoHighlightKeywords}
+          overallCompletionPct={overallCompletionPct}
+          onExportJson={store.exportProgressJson}
+          onImportJson={store.importProgressJson}
+          onResetProgress={store.resetAllProgress}
+        />
 
-      <div className="flex-1">
-        {activeTab === 'dashboard' && (
-          <DashboardView
-            modules={curriculum.modules}
-            questions={ALL_QUIZZES}
-            labs={ALL_LABS}
-            tables={tables}
-            progress={store.state}
-            onOpenModule={openLesson}
-            onOpenModuleTerms={(modId) => openLesson(modId, undefined, 'terms')}
-            onOpenModuleTables={(modId) => openLesson(modId, undefined, 'tables')}
-            onOpenModuleDiagnostic={openModuleDiagnostic}
-            onOpenModuleQuiz={openModuleQuiz}
-            onOpenMockExam={openMockExam}
-            onOpenStudioLab={openLab}
-          />
-        )}
+        <div className="flex-1">
+          {activeTab === 'dashboard' && (
+            <DashboardView
+              modules={COURSE_MODULES}
+              questions={ALL_QUIZZES}
+              labs={ALL_LABS}
+              tables={tables}
+              progress={store.state}
+              onOpenModuleTables={(modId, mode) => openModuleTables(modId, mode)}
+              onOpenModuleMindMaps={openModuleMindMaps}
+              onOpenModuleDiagnostic={openModuleDiagnostic}
+              onOpenModuleQuiz={openModuleQuiz}
+              onOpenMockExam={openMockExam}
+              onOpenStudioLab={openLab}
+            />
+          )}
 
-        {activeTab === 'study' && (
-          <StudyHubView
-            modules={curriculum.modules}
-            activeModuleId={activeModuleId}
-            activeScreenId={activeScreenId}
-            initialContentMode={studyInitialMode}
-            questions={ALL_QUIZZES}
-            labs={ALL_LABS}
-            tables={tables}
-            progress={store.state}
-            onSelectScreen={(modId, scrId) => openLesson(modId, scrId)}
-            onToggleComplete={store.toggleScreenComplete}
-            onToggleBookmark={store.toggleBookmark}
-            onSaveNote={store.saveNote}
-            onAddHighlight={store.addHighlight}
-            onRemoveHighlight={store.removeHighlight}
-            onUpdateHighlight={store.updateHighlight}
-            onRecordAnswer={store.recordQuestionAttempt}
-            onToggleFlag={store.toggleQuestionFlag}
-            onMarkDecisionCard={store.markDecisionCard}
-            onRecordDecisionDrill={store.recordDecisionDrillAttempt}
-            onOpenLab={openLab}
-          />
-        )}
+          {activeTab === 'quiz' && (
+            <QuizHubView
+              modules={COURSE_MODULES}
+              questions={ALL_QUIZZES}
+              progress={store.state}
+              initialModuleFilter={quizModuleFilter}
+              autoStartMock={autoStartMock}
+              autoStartDiagnosticModule={autoStartDiagnosticModule}
+              onRecordAnswer={store.recordQuestionAttempt}
+              onToggleFlag={store.toggleQuestionFlag}
+              onRecordModuleExam={store.recordModuleExamScore}
+              onRecordMockExam={store.recordMockExam}
+              onJumpToLesson={(modId, scrId) => openModuleTables(modId, 'browse', scrId)}
+              onLaunchLab={openLab}
+            />
+          )}
 
-        {activeTab === 'quiz' && (
-          <QuizHubView
-            modules={curriculum.modules}
-            questions={ALL_QUIZZES}
-            progress={store.state}
-            initialModuleFilter={quizModuleFilter}
-            autoStartMock={autoStartMock}
-            autoStartDiagnosticModule={autoStartDiagnosticModule}
-            onRecordAnswer={store.recordQuestionAttempt}
-            onToggleFlag={store.toggleQuestionFlag}
-            onRecordModuleExam={store.recordModuleExamScore}
-            onRecordMockExam={store.recordMockExam}
-            onJumpToLesson={openLesson}
-            onLaunchLab={openLab}
-          />
-        )}
+          {activeTab === 'studio' && (
+            <StudioView
+              labs={ALL_LABS}
+              activeLabId={activeLabId}
+              completedLabIds={store.state.labs.completedLabIds}
+              savedFileOverrides={store.state.labs.fileOverridesByLabId}
+              savedModeByLab={store.state.labs.lastModeByLabId}
+              liveApiEnabled={store.state.studio.liveApiEnabled}
+              onSelectLab={(id) => {
+                setActiveLabId(id);
+                store.setLastRoute({ labId: id });
+              }}
+              onSaveLabFiles={store.saveLabFiles}
+              onResetLabFiles={store.resetLabFiles}
+              onSetLabMode={store.setLabMode}
+              onMarkLabComplete={store.markLabCompleted}
+              onSetLiveApiEnabled={store.setLiveApiEnabled}
+              onJumpToLesson={(modId, scrId) => openModuleTables(modId, 'browse', scrId)}
+            />
+          )}
 
-        {activeTab === 'studio' && (
-          <StudioView
-            labs={ALL_LABS}
-            activeLabId={activeLabId}
-            completedLabIds={store.state.labs.completedLabIds}
-            savedFileOverrides={store.state.labs.fileOverridesByLabId}
-            savedModeByLab={store.state.labs.lastModeByLabId}
-            liveApiEnabled={store.state.studio.liveApiEnabled}
-            onSelectLab={(id) => {
-              setActiveLabId(id);
-              store.setLastRoute({ labId: id });
-            }}
-            onSaveLabFiles={store.saveLabFiles}
-            onResetLabFiles={store.resetLabFiles}
-            onSetLabMode={store.setLabMode}
-            onMarkLabComplete={store.markLabCompleted}
-            onSetLiveApiEnabled={store.setLiveApiEnabled}
-            onJumpToLesson={openLesson}
-          />
-        )}
+          {(activeTab === 'tables' || activeTab === 'mindmaps' || activeTab === 'glossary') && (
+            <ReferenceLibraryView
+              activeSection={activeTab}
+              modules={COURSE_MODULES}
+              glossary={ORIGINAL_GLOSSARY}
+              tables={tables}
+              decisionStudy={store.state.decisionStudy}
+              initialSearch={referenceSearch}
+              initialModuleFilter={referenceModuleFilter}
+              initialTableStudyMode={tableStudyMode}
+              targetTableId={targetTableId}
+              navigationTick={navTick}
+              onMarkDecisionCard={store.markDecisionCard}
+              onRecordDecisionDrill={store.recordDecisionDrillAttempt}
+              onJumpToTable={(modId, scrId) => openModuleTables(modId, 'browse', scrId)}
+            />
+          )}
+        </div>
 
-        {activeTab === 'reference' && (
-          <ReferenceLibraryView
-            glossary={glossary}
-            tables={tables}
-            decisionStudy={store.state.decisionStudy}
-            initialSearch={referenceSearch}
-            onMarkDecisionCard={store.markDecisionCard}
-            onRecordDecisionDrill={store.recordDecisionDrillAttempt}
-            onJumpToLesson={openLesson}
-          />
-        )}
+        <CommandPalette
+          open={searchOpen}
+          onClose={() => setSearchOpen(false)}
+          modules={COURSE_MODULES}
+          tables={tables}
+          glossary={ORIGINAL_GLOSSARY}
+          labs={ALL_LABS}
+          questions={ALL_QUIZZES}
+          onSelectTable={(mId, tblId) => openModuleTables(mId, 'browse', tblId)}
+          onSelectMindMap={openModuleMindMaps}
+          onSelectLab={openLab}
+          onSelectQuiz={openModuleQuiz}
+          onSelectGlossary={openGlossaryTerm}
+        />
       </div>
-
-      <CommandPalette
-        open={searchOpen}
-        onClose={() => setSearchOpen(false)}
-        modules={curriculum.modules}
-        glossary={glossary}
-        labs={ALL_LABS}
-        questions={ALL_QUIZZES}
-        onSelectLesson={(mId, sId) => openLesson(mId, sId)}
-        onSelectLab={(labId) => openLab(labId)}
-        onSelectQuiz={(mId) => openModuleQuiz(mId)}
-        onSelectGlossary={(term) => {
-          setReferenceSearch(term);
-          setActiveTab('reference');
-        }}
-      />
-    </div>
     </KeywordHighlightProvider>
   );
 }

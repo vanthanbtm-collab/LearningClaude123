@@ -1,13 +1,11 @@
 {
-  "name": "claude-certified-developer-platform",
-  "version": "1.0.0",
+  "name": "claude-cert-mastery-platform",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
   "scripts": {
-    "build:data": "tsx scripts/build-curriculum.ts",
-    "verify:data": "tsx scripts/verify-parity.ts",
-    "dev": "npm run build:data && vite",
-    "build": "npm run build:data && tsc --noEmit && vite build",
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run"
   },

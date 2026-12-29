@@ -1,13 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Fuse from 'fuse.js';
-import { BookOpen, GraduationCap, Library, Search, Terminal, X } from 'lucide-react';
-import type { CourseModule, GlossaryEntry } from '../../types/curriculum';
+import { BookMarked, GraduationCap, Network, Search, Table2, Terminal, X } from 'lucide-react';
+import type { CourseModule, GlossaryEntry, ReferenceTableEntry } from '../../types/curriculum';
 import type { QuizQuestion } from '../../types/quiz';
 import type { PracticeLab } from '../../types/studio';
+import { buildSectionMindMaps } from '../../utils/mindmap-builder';
 
 interface SearchEntry {
   id: string;
-  kind: 'lesson' | 'glossary' | 'lab' | 'quiz';
+  kind: 'table' | 'mindmap' | 'glossary' | 'lab' | 'quiz';
   title: string;
   subtitle: string;
   body: string;
@@ -19,12 +20,14 @@ interface CommandPaletteProps {
   open: boolean;
   onClose: () => void;
   modules: CourseModule[];
+  tables: ReferenceTableEntry[];
   glossary: GlossaryEntry[];
   labs: PracticeLab[];
   questions: QuizQuestion[];
-  onSelectLesson: (moduleId: string, screenId: string) => void;
+  onSelectTable: (moduleId: string, tableId: string) => void;
+  onSelectMindMap: (moduleId: string) => void;
   onSelectLab: (labId: string) => void;
-  onSelectQuiz: (moduleId: string, screenId: string) => void;
+  onSelectQuiz: (moduleId: string) => void;
   onSelectGlossary: (term: string) => void;
 }
 
@@ -32,10 +35,12 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   open,
   onClose,
   modules,
+  tables,
   glossary,
   labs,
   questions,
-  onSelectLesson,
+  onSelectTable,
+  onSelectMindMap,
   onSelectLab,
   onSelectQuiz,
   onSelectGlossary,
@@ -46,30 +51,44 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 
   const indexEntries = useMemo<SearchEntry[]>(() => {
     const list: SearchEntry[] = [];
-    for (const mod of modules) {
-      for (const scr of mod.screens) {
-        list.push({
-          id: `lesson-${scr.id}`,
-          kind: 'lesson',
-          title: `${scr.code} — ${scr.title}`,
-          subtitle: `${mod.shortLabel} · ${scr.topicCluster} · ${scr.kind}`,
-          body: scr.rawMarkdown.slice(0, 1200),
-          moduleId: mod.id,
-          targetId: scr.id,
-        });
-      }
+
+    for (const tbl of tables) {
+      list.push({
+        id: `tbl-${tbl.id}`,
+        kind: 'table',
+        title: tbl.title,
+        subtitle: `Decision Table · ${tbl.moduleId.toUpperCase()} · ${tbl.topicCluster}`,
+        body: `${tbl.examTip ?? ''} ${tbl.headers.join(' ')} ${tbl.rows.flat().join(' ')} ${tbl.codeExample?.title ?? ''}`,
+        moduleId: tbl.moduleId,
+        targetId: tbl.id,
+      });
     }
+
+    const sectionMaps = buildSectionMindMaps(modules, tables);
+    for (const sm of sectionMaps) {
+      list.push({
+        id: `mm-${sm.id}`,
+        kind: 'mindmap',
+        title: sm.title,
+        subtitle: `Section Mind Map · ${sm.subtitle}`,
+        body: sm.branches.map((b) => b.title).join(' '),
+        moduleId: sm.moduleId,
+        targetId: sm.id,
+      });
+    }
+
     for (const lab of labs) {
       list.push({
         id: `lab-${lab.id}`,
         kind: 'lab',
         title: `${lab.code}: ${lab.title}`,
-        subtitle: `Claude Code Studio · ${lab.moduleId.toUpperCase()} · ${lab.difficulty}`,
+        subtitle: `Code Studio · ${lab.moduleId.toUpperCase()} · ${lab.difficulty}`,
         body: `${lab.subtitle} ${lab.brief}`,
         moduleId: lab.moduleId,
         targetId: lab.id,
       });
     }
+
     for (const term of glossary) {
       list.push({
         id: `gloss-${term.id}`,
@@ -81,6 +100,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         targetId: term.term,
       });
     }
+
     for (const q of questions) {
       list.push({
         id: `quiz-${q.id}`,
@@ -89,11 +109,12 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         subtitle: `Quiz · ${q.moduleId.toUpperCase()} · ${q.topicCluster}`,
         body: q.explanation,
         moduleId: q.moduleId,
-        targetId: q.screenId,
+        targetId: q.moduleId,
       });
     }
+
     return list;
-  }, [modules, glossary, labs, questions]);
+  }, [modules, tables, glossary, labs, questions]);
 
   const fuse = useMemo(
     () =>
@@ -111,7 +132,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 
   const results = useMemo(() => {
     if (!query.trim()) {
-      return indexEntries.filter((e) => e.kind === 'lab' || e.kind === 'lesson').slice(0, 12);
+      return indexEntries.filter((e) => e.kind === 'table' || e.kind === 'lab').slice(0, 12);
     }
     return fuse.search(query.trim()).slice(0, 16).map((r) => r.item);
   }, [query, fuse, indexEntries]);
@@ -130,31 +151,33 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 
   if (!open) return null;
 
-  const triggerSelect = (item: SearchEntry) => {
-    if (item.kind === 'lesson') onSelectLesson(item.moduleId, item.targetId);
-    else if (item.kind === 'lab') onSelectLab(item.targetId);
-    else if (item.kind === 'quiz') onSelectQuiz(item.moduleId, item.targetId);
-    else onSelectGlossary(item.targetId);
+  const triggerEntry = (entry: SearchEntry) => {
     onClose();
+    if (entry.kind === 'table') onSelectTable(entry.moduleId, entry.targetId);
+    else if (entry.kind === 'mindmap') onSelectMindMap(entry.moduleId);
+    else if (entry.kind === 'lab') onSelectLab(entry.targetId);
+    else if (entry.kind === 'glossary') onSelectGlossary(entry.targetId);
+    else onSelectQuiz(entry.moduleId);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Escape') onClose();
-    else if (e.key === 'ArrowDown') {
+    if (e.key === 'Escape') {
+      onClose();
+    } else if (e.key === 'ArrowDown') {
       e.preventDefault();
-      setSelectedIdx((prev) => Math.min(prev + 1, results.length - 1));
+      setSelectedIdx((i) => Math.min(results.length - 1, i + 1));
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
-      setSelectedIdx((prev) => Math.max(prev - 1, 0));
+      setSelectedIdx((i) => Math.max(0, i - 1));
     } else if (e.key === 'Enter' && results[selectedIdx]) {
       e.preventDefault();
-      triggerSelect(results[selectedIdx]);
+      triggerEntry(results[selectedIdx]);
     }
   };
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center pt-[10vh] bg-black/55 backdrop-blur-xs p-4"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 backdrop-blur-xs pt-[10vh] px-4"
       onClick={onClose}
     >
       <div
@@ -169,8 +192,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search 108 screens, 254 quiz items, 21 Claude Code labs, or glossary terms…"
-            className="w-full bg-transparent text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:outline-none"
+            placeholder="Search decision tables, mind maps, quizzes, Code Studio labs, glossary…"
+            className="flex-1 bg-transparent text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:outline-none"
           />
           <button
             type="button"
@@ -181,62 +204,71 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           </button>
         </div>
 
-        <div className="max-h-[60vh] overflow-y-auto divide-y divide-[var(--border-subtle)]">
+        <div className="max-h-[58vh] overflow-y-auto divide-y divide-[var(--border-subtle)]/60">
           {results.length === 0 ? (
             <div className="p-8 text-center text-sm text-[var(--ink-muted)]">
-              No matching lessons, quizzes, labs, or glossary entries found.
+              No matches for “{query}”. Try searching <code className="font-mono-code">PreToolUse</code>,{' '}
+              <code className="font-mono-code">stop_reason</code>, <code className="font-mono-code">Bedrock</code>, or{' '}
+              <code className="font-mono-code">Batches</code>.
             </div>
           ) : (
-            results.map((item, idx) => {
-              const isSel = idx === selectedIdx;
+            results.map((entry, idx) => {
+              const active = idx === selectedIdx;
               const Icon =
-                item.kind === 'lesson'
-                  ? BookOpen
-                  : item.kind === 'lab'
-                    ? Terminal
-                    : item.kind === 'quiz'
-                      ? GraduationCap
-                      : Library;
+                entry.kind === 'table'
+                  ? Table2
+                  : entry.kind === 'mindmap'
+                    ? Network
+                    : entry.kind === 'lab'
+                      ? Terminal
+                      : entry.kind === 'glossary'
+                        ? BookMarked
+                        : GraduationCap;
               return (
                 <button
-                  key={item.id}
+                  key={entry.id}
                   type="button"
                   onMouseEnter={() => setSelectedIdx(idx)}
-                  onClick={() => triggerSelect(item)}
-                  className={`w-full text-left px-4 py-3 flex items-start gap-3 transition-colors cursor-pointer ${
-                    isSel ? 'bg-[var(--accent-clay-soft)]' : 'hover:bg-[var(--bg-subtle)]'
+                  onClick={() => triggerEntry(entry)}
+                  className={`w-full px-4 py-3 flex items-start gap-3 text-left transition-colors cursor-pointer ${
+                    active ? 'bg-[var(--accent-clay-soft)]/70' : 'hover:bg-[var(--bg-subtle)]/60'
                   }`}
                 >
                   <div
                     className={`mt-0.5 p-1.5 rounded-lg shrink-0 ${
-                      item.kind === 'lab'
-                        ? 'bg-zinc-900 text-[#F29D80]'
-                        : item.kind === 'quiz'
-                          ? 'bg-[var(--accent-amber-soft)] text-[var(--accent-amber)]'
-                          : item.kind === 'glossary'
-                            ? 'bg-[var(--accent-sage-soft)] text-[var(--accent-sage)]'
-                            : 'bg-[var(--bg-subtle)] text-[var(--accent-terracotta)]'
+                      entry.kind === 'lab'
+                        ? 'bg-[#18181B] text-[#F29D80]'
+                        : entry.kind === 'table'
+                          ? 'bg-[var(--accent-clay-soft)] text-[var(--accent-terracotta)]'
+                          : entry.kind === 'mindmap'
+                            ? 'bg-sky-500/15 text-sky-600 dark:text-sky-300'
+                            : entry.kind === 'glossary'
+                              ? 'bg-[var(--accent-sage-soft)] text-[var(--accent-sage)]'
+                              : 'bg-[var(--accent-amber-soft)] text-[var(--accent-amber)]'
                     }`}
                   >
-                    <Icon className="w-4 h-4" />
+                    <Icon className="w-3.5 h-3.5" />
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="text-sm font-medium text-[var(--ink-primary)] truncate">
-                      {item.title}
+                      {entry.title}
                     </div>
-                    <div className="text-xs text-[var(--ink-muted)] mt-0.5">{item.subtitle}</div>
+                    <div className="text-xs text-[var(--ink-muted)] truncate mt-0.5">
+                      {entry.subtitle}
+                    </div>
                   </div>
-                  <span className="text-[10px] uppercase tracking-wider font-mono-code px-2 py-0.5 rounded bg-[var(--bg-subtle)] text-[var(--ink-muted)] shrink-0">
-                    {item.kind}
+                  <span className="text-[10px] font-mono-code uppercase px-1.5 py-0.5 rounded bg-[var(--bg-subtle)] text-[var(--ink-muted)] shrink-0 mt-0.5">
+                    {entry.kind}
                   </span>
                 </button>
               );
             })
           )}
         </div>
+
         <div className="px-4 py-2 bg-[var(--bg-subtle)]/60 border-t border-[var(--border-subtle)] flex items-center justify-between text-[11px] text-[var(--ink-muted)]">
-          <span>Use ↑↓ to navigate · Enter to open · Esc to close</span>
-          <span>{indexEntries.length} indexed items</span>
+          <span>↑↓ Navigate · ↵ Open · Esc Close</span>
+          <span>{indexEntries.length} indexed study items</span>
         </div>
       </div>
     </div>

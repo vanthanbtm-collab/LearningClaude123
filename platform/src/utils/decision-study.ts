@@ -1,4 +1,4 @@
-import type { ReferenceTableEntry } from '../types/curriculum';
+import type { DecisionCodeExample, ReferenceTableEntry } from '../types/curriculum';
 
 export interface DecisionFlashcard {
   id: string;
@@ -14,6 +14,22 @@ export interface DecisionFlashcard {
   cueHeader: string;
   cueValue: string;
   examTip?: string;
+  isSupplemental?: boolean;
+}
+
+export interface DecisionTableFlashcard {
+  id: string;
+  tableId: string;
+  tableTitle: string;
+  moduleId: string;
+  moduleTitle: string;
+  screenId: string;
+  topicCluster: string;
+  headers: string[];
+  rows: string[][];
+  rowKeys: string[];
+  examTip?: string;
+  codeExample?: DecisionCodeExample;
   isSupplemental?: boolean;
 }
 
@@ -114,6 +130,31 @@ function buildRowExplanation(
   }
   const summary = parts.join(' · ');
   return examTip ? `${summary} — Exam Rule: ${examTip}` : summary;
+}
+
+/**
+ * Generates 1 Whole-Table Flashcard per Decision Table:
+ * Front = Table title, topic, column headers & optional row-key hints;
+ * Back = Full Decision Table content + Exam Rule.
+ */
+export function buildWholeTableFlashcards(tables: ReferenceTableEntry[]): DecisionTableFlashcard[] {
+  return tables
+    .filter((tbl) => tbl.rows.length > 0 && tbl.headers.length > 0)
+    .map((tbl) => ({
+      id: `tblfc-${tbl.id}`,
+      tableId: tbl.id,
+      tableTitle: tbl.title,
+      moduleId: tbl.moduleId,
+      moduleTitle: tbl.moduleTitle,
+      screenId: tbl.screenId,
+      topicCluster: tbl.topicCluster,
+      headers: tbl.headers,
+      rows: tbl.rows,
+      rowKeys: tbl.rows.map((r) => cleanCell(r[0])).filter((k) => k.length > 0),
+      examTip: tbl.examTip,
+      codeExample: tbl.codeExample,
+      isSupplemental: tbl.isSupplemental,
+    }));
 }
 
 /**

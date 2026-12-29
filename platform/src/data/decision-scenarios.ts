@@ -1,12 +1,14 @@
 import type { DecisionScenario } from '../types/curriculum';
 import { EXTENDED_DECISION_SCENARIOS } from './decision-scenarios-extended';
+import { COMPLETE_MIGRATION_SCENARIOS } from './decision-tables-complete';
 
 /**
- * 74 realistic, exam-grade applied engineering scenarios (2 per Exam Cheat-Sheet table)
+ * 90+ realistic, exam-grade applied engineering scenarios (2 per Decision Table)
  * bridging theory in each Decision Table directly to real production & certification questions.
  */
 export const DECISION_SCENARIOS_BY_TABLE_ID: Record<string, DecisionScenario[]> = {
   ...EXTENDED_DECISION_SCENARIOS,
+  ...COMPLETE_MIGRATION_SCENARIOS,
   // =========================================================================
   // MODULE 1 SCENARIOS
   // =========================================================================

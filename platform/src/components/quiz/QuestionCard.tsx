@@ -419,7 +419,7 @@ export const QuestionCard: React.FC<QuestionCardProps> = ({
               onClick={() => onJumpToLesson(question.moduleId, question.screenId)}
               className="inline-flex items-center gap-1 text-xs font-medium text-[var(--ink-muted)] hover:text-[var(--accent-terracotta)] transition-colors cursor-pointer"
             >
-              Review Lesson
+              View Decision Table
               <ArrowUpRight className="w-3.5 h-3.5" />
             </button>
           )}

@@ -1,15 +1,13 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   ArrowRight,
   Award,
-  BookOpen,
   CheckCircle2,
-  Clock,
   Compass,
   GraduationCap,
-  Lightbulb,
+  Layers,
+  Lock,
   Network,
-  Play,
   Sparkles,
   Table2,
   Terminal,
@@ -18,8 +16,8 @@ import type { CourseModule, ReferenceTableEntry } from '../../types/curriculum';
 import type { QuizQuestion } from '../../types/quiz';
 import type { PracticeLab } from '../../types/studio';
 import type { UserProgressState } from '../../types/progress';
-import { getMindMapByModule, type ChapterMindMap } from '../../data/mindmaps';
-import { MindMapLightbox } from '../shared/MindMapViewer';
+import { ACTIVE_TRACK, CERTIFICATION_TRACKS, type CertificationTrack } from '../../data/tracks';
+import { buildSectionMindMaps } from '../../utils/mindmap-builder';
 import { AutoKeywordText } from '../shared/KeywordHighlight';
 
 interface DashboardViewProps {
@@ -28,9 +26,8 @@ interface DashboardViewProps {
   labs: PracticeLab[];
   tables: ReferenceTableEntry[];
   progress: UserProgressState;
-  onOpenModule: (moduleId: string, screenId?: string) => void;
-  onOpenModuleTerms: (moduleId: string) => void;
-  onOpenModuleTables: (moduleId: string) => void;
+  onOpenModuleTables: (moduleId: string, mode?: 'browse' | 'flashcards' | 'quiz') => void;
+  onOpenModuleMindMaps: (moduleId: string) => void;
   onOpenModuleDiagnostic: (moduleId: string) => void;
   onOpenModuleQuiz: (moduleId: string) => void;
   onOpenMockExam: () => void;
@@ -38,7 +35,6 @@ interface DashboardViewProps {
 }
 
 const ModuleArtwork: React.FC<{ moduleNumber: number }> = ({ moduleNumber }) => {
-  // Custom editorial line-art icons inspired by the official Anthropic Skilljar path
   switch (moduleNumber) {
     case 1:
       return (
@@ -66,26 +62,29 @@ const ModuleArtwork: React.FC<{ moduleNumber: number }> = ({ moduleNumber }) => 
           <circle cx="32" cy="32" r="19" strokeDasharray="3 3" opacity="0.45" />
           <circle cx="32" cy="32" r="7" fill="#D97757" fillOpacity="0.3" />
           <circle cx="17" cy="22" r="4" />
-          <circle cx="48" cy="22" r="4" />
-          <circle cx="18" cy="45" r="4" />
-          <circle cx="47" cy="44" r="4" />
-          <path d="M20.5 24.5 26 28m12 0 6.5-3.8M21 42l5.5-5.5M38 36.5 43.5 41" />
+          <circle cx="47" cy="22" r="4" />
+          <circle cx="19" cy="45" r="4" />
+          <circle cx="45" cy="45" r="4" />
+          <path d="M21 24l6 4M43 24l-6 4M22 42l5-5M42 42l-5-5" />
         </svg>
       );
     case 4:
       return (
         <svg viewBox="0 0 64 64" className="w-14 h-14 text-[var(--ink-primary)]" fill="none" stroke="currentColor" strokeWidth="1.8">
-          <path d="M21 28v-7a11 11 0 0 1 22 0v7" />
-          <rect x="15" y="28" width="34" height="26" rx="4" fill="#D5D2C6" fillOpacity="0.3" />
-          <circle cx="32" cy="39" r="3.5" fill="#D97757" />
-          <path d="M32 42.5V48" strokeLinecap="round" />
+          <circle cx="32" cy="32" r="20" fill="#D5D2C6" fillOpacity="0.35" />
+          <path d="M24 22l12 20M40 22L28 42" strokeWidth="2.4" strokeLinecap="round" />
+          <path d="M22 36c3 4 17 4 20 0" stroke="#D97757" strokeWidth="2" strokeLinecap="round" />
         </svg>
       );
     default:
       return (
         <svg viewBox="0 0 64 64" className="w-14 h-14 text-[var(--ink-primary)]" fill="none" stroke="currentColor" strokeWidth="1.8">
-          <path d="M35 10 17 35h13l-3 19 20-26H34l1-18Z" fill="#D97757" fillOpacity="0.25" strokeLinejoin="round" />
-          <path d="M13 21l4 2m32-6 4-3M12 45l5-2m33 4 4 2" strokeLinecap="round" opacity="0.6" />
+          <rect x="20" y="12" width="24" height="24" rx="4" fill="#D5D2C6" fillOpacity="0.4" />
+          <circle cx="32" cy="24" r="6" />
+          <path d="M32 36v8M20 44h24" strokeLinecap="round" />
+          <circle cx="20" cy="48" r="4" fill="#D97757" fillOpacity="0.35" />
+          <circle cx="32" cy="48" r="4" />
+          <circle cx="44" cy="48" r="4" />
         </svg>
       );
   }
@@ -97,57 +96,145 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   labs,
   tables,
   progress,
-  onOpenModule,
-  onOpenModuleTerms,
   onOpenModuleTables,
+  onOpenModuleMindMaps,
   onOpenModuleDiagnostic,
   onOpenModuleQuiz,
   onOpenMockExam,
   onOpenStudioLab,
 }) => {
-  const [activeMindMap, setActiveMindMap] = useState<ChapterMindMap | null>(null);
-  const totalScreens = modules.reduce((sum, m) => sum + m.screens.length, 0);
-  const completedScreens = progress.reading.completedScreenIds.length;
+  const [selectedPreviewTrack, setSelectedPreviewTrack] = useState<CertificationTrack | null>(null);
+
+  const sectionMindMaps = useMemo(
+    () => buildSectionMindMaps(modules, tables),
+    [modules, tables]
+  );
+
+  const cardStatusById = progress.decisionStudy?.cardStatusById ?? {};
+  const totalTables = tables.length;
+  const masteredTables = tables.filter((t) => cardStatusById[`tblfc-${t.id}`] === 'mastered').length;
+  const totalScenarios = tables.reduce((sum, t) => sum + (t.scenarios?.length ?? 0), 0);
+
   const totalQuestions = questions.length;
-  const masteredQuestions = questions.filter((q) => {
-    const p = progress.quizzes.byQuestionId[q.id];
-    return p && p.correctCount > 0;
-  }).length;
+  const masteredQuestions = questions.filter(
+    (q) => (progress.quizzes.byQuestionId[q.id]?.correctCount ?? 0) > 0
+  ).length;
   const completedLabs = progress.labs.completedLabIds.length;
 
-  const resumeScreenId = progress.lastRoute.screenId || 'm1-s01';
-  const resumeModuleId = progress.lastRoute.moduleId || 'm1';
-
-  const completedModulesCount = modules.filter((m) =>
-    m.screens.every((s) => progress.reading.completedScreenIds.includes(s.id))
-  ).length;
-
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8 sm:py-10">
-      {/* Editorial Hero Header */}
-      <section className="mb-10">
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--accent-clay-soft)] text-[var(--accent-terracotta)] text-xs font-semibold tracking-wide mb-4">
-          <Sparkles className="w-3.5 h-3.5" />
-          <span>Claude Certified Developer — Foundations Interactive Prep</span>
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-10">
+      {/* Multi-Exam Track Switcher Strip */}
+      <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="text-[11px] font-bold uppercase tracking-[0.12em] text-[var(--ink-muted)]">
+            Claude Certification Tracks · Multi-Exam Suite ({CERTIFICATION_TRACKS.length} Tracks)
+          </div>
+          <span className="text-[11px] text-[var(--ink-muted)]">
+            Track 1 active · 4 additional Claude exams ready to plug in
+          </span>
         </div>
 
-        <h1 className="font-serif-display text-4xl sm:text-5xl text-[var(--ink-primary)] tracking-tight leading-[1.08] mb-4">
-          Operate Claude as a production system.
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
+          {CERTIFICATION_TRACKS.map((track) => {
+            const isActive = track.status === 'active';
+            const isPreviewed = selectedPreviewTrack?.id === track.id;
+            return (
+              <button
+                key={track.id}
+                type="button"
+                onClick={() => setSelectedPreviewTrack(isActive ? null : isPreviewed ? null : track)}
+                className={`rounded-xl border p-3 text-left transition-all cursor-pointer ${
+                  isActive
+                    ? 'border-[var(--accent-terracotta)] bg-[var(--accent-clay-soft)]/55 shadow-xs'
+                    : isPreviewed
+                      ? 'border-[var(--border-strong)] bg-[var(--bg-subtle)]'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)]/70 hover:border-[var(--border-strong)] opacity-85 hover:opacity-100'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-1 mb-1">
+                  <span
+                    className={`font-mono-code text-[10.5px] font-bold ${
+                      isActive ? 'text-[var(--accent-terracotta)]' : 'text-[var(--ink-muted)]'
+                    }`}
+                  >
+                    {track.code}
+                  </span>
+                  {isActive ? (
+                    <span className="px-1.5 py-0.5 rounded-full bg-[var(--accent-sage-soft)] text-[var(--accent-sage)] text-[9.5px] font-bold uppercase">
+                      Active
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-[var(--bg-subtle)] text-[var(--ink-muted)] text-[9.5px] font-semibold">
+                      <Lock className="w-2.5 h-2.5" />
+                      Planned
+                    </span>
+                  )}
+                </div>
+                <div className="text-xs font-semibold text-[var(--ink-primary)] line-clamp-1">
+                  {track.shortName}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+
+        {selectedPreviewTrack && (
+          <div className="p-3.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div>
+              <span className="font-mono-code font-bold text-[var(--accent-terracotta)] mr-2">
+                {selectedPreviewTrack.code}
+              </span>
+              <strong className="text-[var(--ink-primary)]">{selectedPreviewTrack.name}</strong>
+              <p className="text-[var(--ink-secondary)] mt-0.5">{selectedPreviewTrack.tagline}</p>
+            </div>
+            <span className="px-2.5 py-1 rounded-full bg-[var(--bg-subtle)] text-[var(--ink-muted)] text-[11px] font-medium shrink-0">
+              Upcoming Exam Track Slot
+            </span>
+          </div>
+        )}
+      </section>
+
+      {/* Active Track Editorial Hero */}
+      <section className="relative overflow-hidden rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 sm:p-10 shadow-xs">
+        <div
+          aria-hidden
+          className="pointer-events-none absolute -top-24 -right-24 w-72 h-72 rounded-full opacity-25 blur-3xl"
+          style={{ background: 'radial-gradient(circle, #D97757 0%, transparent 70%)' }}
+        />
+
+        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--accent-clay-soft)] text-[var(--accent-terracotta)] text-xs font-semibold mb-4">
+          <Sparkles className="w-3.5 h-3.5" />
+          {ACTIVE_TRACK.code} · {ACTIVE_TRACK.name} ({ACTIVE_TRACK.examSpec})
+        </div>
+
+        <h1 className="font-serif-display text-4xl sm:text-5xl text-[var(--ink-primary)] tracking-[-0.02em] leading-[1.08] max-w-3xl mb-4">
+          Master Claude engineering through matrices, mind maps &amp; labs.
         </h1>
-        <p className="text-[15px] sm:text-base text-[var(--ink-secondary)] max-w-3xl leading-relaxed mb-6">
-          Read all 108 course screens cleanly formatted from your notes, drill {totalQuestions} certification-grade questions across every section, and practice real workflows inside the interactive{' '}
-          <strong className="font-semibold text-[var(--ink-primary)]">Claude Code Studio</strong>.
+
+        <p className="text-base sm:text-lg text-[var(--ink-secondary)] max-w-2xl leading-relaxed mb-7">
+          Zero-fluff active-recall prep: <strong className="text-[var(--ink-primary)]">{totalTables} Decision Tables</strong> with code examples &amp; flashcards,{' '}
+          <strong className="text-[var(--ink-primary)]">{sectionMindMaps.length} Detailed Section Mind Maps</strong>,{' '}
+          <strong className="text-[var(--ink-primary)]">{totalQuestions} Exam Questions</strong>, and{' '}
+          <strong className="text-[var(--ink-primary)]">{labs.length} Claude Code Studio Labs</strong>.
         </p>
 
-        {/* Action Strip */}
-        <div className="flex flex-wrap items-center gap-3 mb-7">
+        <div className="flex flex-wrap items-center gap-3 mb-8">
           <button
             type="button"
-            onClick={() => onOpenModule(resumeModuleId, resumeScreenId)}
+            onClick={() => onOpenModuleTables('all', 'browse')}
             className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[var(--accent-terracotta)] hover:bg-[var(--accent-terracotta-hover)] text-white text-sm font-semibold shadow-xs transition-colors cursor-pointer"
           >
-            <Play className="w-4 h-4 fill-current" />
-            {completedScreens > 0 ? 'Resume Reading' : 'Start Module 1'}
+            <Table2 className="w-4 h-4" />
+            Study Decision Tables ({totalTables})
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onOpenModuleTables('all', 'flashcards')}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-[var(--accent-terracotta)]/40 bg-[var(--accent-clay-soft)]/60 hover:bg-[var(--accent-clay-soft)] text-[var(--accent-terracotta)] text-sm font-semibold transition-colors cursor-pointer"
+          >
+            <Layers className="w-4 h-4" />
+            Whole-Table Flashcards
           </button>
 
           <button
@@ -156,7 +243,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#18181B] hover:bg-[#27272A] text-[#F4F3EE] text-sm font-semibold border border-zinc-700 transition-colors cursor-pointer"
           >
             <Terminal className="w-4 h-4 text-[#F29D80]" />
-            Launch Claude Code Studio
+            Launch Code Studio
           </button>
 
           <button
@@ -165,38 +252,38 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] text-[var(--ink-primary)] text-sm font-medium transition-colors cursor-pointer"
           >
             <Award className="w-4 h-4 text-[var(--accent-amber)]" />
-            60-Question Mock Exam
+            Mock Exam (53Q / 60Q)
           </button>
         </div>
 
-        {/* 3-Pillar Progress Summary Strip */}
+        {/* 3-Pillar Active-Recall Readiness Strip */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/70 p-4">
             <div className="flex items-center justify-between text-xs text-[var(--ink-muted)] mb-2">
               <span className="inline-flex items-center gap-1.5 font-medium">
-                <BookOpen className="w-3.5 h-3.5 text-[var(--accent-terracotta)]" />
-                Reading Progress
+                <Table2 className="w-3.5 h-3.5 text-[var(--accent-terracotta)]" />
+                Decision Tables Mastered
               </span>
               <span className="font-mono-code font-semibold text-[var(--ink-primary)]">
-                {completedScreens}/{totalScreens}
+                {masteredTables}/{totalTables}
               </span>
             </div>
             <div className="h-2 rounded-full bg-[var(--bg-subtle)] overflow-hidden">
               <div
                 className="h-full rounded-full bg-[var(--accent-terracotta)] transition-all duration-500"
-                style={{ width: `${Math.round((completedScreens / Math.max(1, totalScreens)) * 100)}%` }}
+                style={{ width: `${Math.round((masteredTables / Math.max(1, totalTables)) * 100)}%` }}
               />
             </div>
             <div className="mt-2 text-[11px] text-[var(--ink-muted)]">
-              {completedModulesCount} of {modules.length} modules completed
+              {totalScenarios} scenario drills · {sectionMindMaps.length} section mind maps
             </div>
           </div>
 
-          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/70 p-4">
             <div className="flex items-center justify-between text-xs text-[var(--ink-muted)] mb-2">
               <span className="inline-flex items-center gap-1.5 font-medium">
                 <GraduationCap className="w-3.5 h-3.5 text-[var(--accent-amber)]" />
-                Quiz Mastery
+                Exam Quiz Mastery
               </span>
               <span className="font-mono-code font-semibold text-[var(--ink-primary)]">
                 {masteredQuestions}/{totalQuestions}
@@ -215,11 +302,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </div>
           </div>
 
-          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/70 p-4">
             <div className="flex items-center justify-between text-xs text-[var(--ink-muted)] mb-2">
               <span className="inline-flex items-center gap-1.5 font-medium">
                 <Terminal className="w-3.5 h-3.5 text-[var(--accent-sage)]" />
-                Hands-On Practice Labs
+                Hands-On Studio Labs
               </span>
               <span className="font-mono-code font-semibold text-[var(--ink-primary)]">
                 {completedLabs}/{labs.length}
@@ -232,37 +319,43 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               />
             </div>
             <div className="mt-2 text-[11px] text-[var(--ink-muted)]">
-              Interactive Claude Code terminal &amp; config verifier
+              Interactive Claude Code terminal, hooks &amp; config verifier
             </div>
           </div>
         </div>
       </section>
 
-      {/* 5-Module Path Cards (Mirrors the Official Course Path Layout) */}
+      {/* 5-Module Exam Path Cards */}
       <section>
-        <div className="flex items-center justify-between mb-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
           <h2 className="text-sm font-semibold uppercase tracking-[0.12em] text-[var(--ink-muted)]">
-            Learning Path · 5 Modules
+            {ACTIVE_TRACK.code} Syllabus · 5 Core Modules
           </h2>
           <span className="text-xs text-[var(--ink-muted)]">
-            Total ~12.9 hours · {totalScreens} screens · {labs.length} practice labs
+            {totalTables} decision matrices · {sectionMindMaps.length} section mind maps · {labs.length} labs
           </span>
         </div>
 
         <div className="space-y-4">
           {modules.map((mod) => {
-            const modScreensDone = mod.screens.filter((s) =>
-              progress.reading.completedScreenIds.includes(s.id)
+            const modTables = tables.filter((t) => t.moduleId === mod.id);
+            const modTablesMastered = modTables.filter(
+              (t) => cardStatusById[`tblfc-${t.id}`] === 'mastered'
             ).length;
-            const modReadPct = Math.round((modScreensDone / Math.max(1, mod.screens.length)) * 100);
+            const modSectionMaps = sectionMindMaps.filter((sm) => sm.moduleId === mod.id).length;
             const modQuestions = questions.filter((q) => q.moduleId === mod.id);
             const modQCorrect = modQuestions.filter(
               (q) => (progress.quizzes.byQuestionId[q.id]?.correctCount ?? 0) > 0
             ).length;
             const modLabs = labs.filter((l) => l.moduleId === mod.id);
             const modLabsDone = modLabs.filter((l) => progress.labs.completedLabIds.includes(l.id)).length;
-            const modTablesCount = tables.filter((t) => t.moduleId === mod.id).length;
-            const isComplete = modScreensDone === mod.screens.length && mod.screens.length > 0;
+            const modPct = Math.round(
+              ((modTablesMastered / Math.max(1, modTables.length) +
+                modQCorrect / Math.max(1, modQuestions.length)) /
+                2) *
+                100
+            );
+            const isComplete = modPct === 100;
 
             return (
               <div
@@ -289,13 +382,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         className={`inline-flex items-center gap-1 text-xs font-medium px-2.5 py-0.5 rounded-full border ${
                           isComplete
                             ? 'bg-[var(--accent-sage-soft)] border-[var(--accent-sage)]/30 text-[var(--accent-sage)]'
-                            : modScreensDone > 0
+                            : modPct > 0
                               ? 'bg-[var(--accent-clay-soft)] border-[var(--accent-terracotta)]/30 text-[var(--accent-terracotta)]'
                               : 'bg-[var(--bg-subtle)] border-[var(--border-subtle)] text-[var(--ink-muted)]'
                         }`}
                       >
                         {isComplete && <CheckCircle2 className="w-3 h-3" />}
-                        {isComplete ? 'Completed' : modScreensDone > 0 ? `${modReadPct}% Read` : 'Ready'}
+                        {isComplete ? 'Mastered' : modPct > 0 ? `${modPct}% Ready` : 'Ready'}
                       </span>
                     </div>
 
@@ -303,14 +396,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       <AutoKeywordText text={mod.subtitle} />
                     </p>
 
-                    {/* Meta stats + progress bar */}
                     <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-[var(--ink-muted)] mb-4">
-                      <span className="inline-flex items-center gap-1">
-                        <Clock className="w-3.5 h-3.5" />
-                        {mod.totalMinutes} min
+                      <span>
+                        <strong className="text-[var(--ink-primary)]">{modTablesMastered}/{modTables.length}</strong> tables mastered
                       </span>
                       <span>
-                        <strong className="text-[var(--ink-primary)]">{modScreensDone}/{mod.screens.length}</strong> screens
+                        <strong className="text-[var(--ink-primary)]">{modSectionMaps}</strong> section mind maps
                       </span>
                       <span>
                         <strong className="text-[var(--ink-primary)]">{modQCorrect}/{modQuestions.length}</strong> MCQs mastered
@@ -324,12 +415,30 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     <div className="flex flex-wrap items-center gap-2.5">
                       <button
                         type="button"
-                        onClick={() => onOpenModule(mod.id)}
+                        onClick={() => onOpenModuleTables(mod.id, 'browse')}
                         className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[var(--ink-primary)] text-[var(--bg-canvas)] hover:opacity-90 text-xs font-semibold transition-opacity cursor-pointer"
                       >
-                        <BookOpen className="w-3.5 h-3.5" />
-                        {modScreensDone > 0 ? 'Continue Reading' : 'Read Module'}
+                        <Table2 className="w-3.5 h-3.5" />
+                        Decision Tables ({modTables.length})
                         <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => onOpenModuleTables(mod.id, 'flashcards')}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg border border-[var(--accent-terracotta)]/30 bg-[var(--accent-clay-soft)]/50 hover:bg-[var(--accent-clay-soft)] text-[var(--accent-terracotta)] text-xs font-semibold transition-colors cursor-pointer"
+                      >
+                        <Layers className="w-3.5 h-3.5" />
+                        Flashcards
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => onOpenModuleMindMaps(mod.id)}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg border border-sky-500/30 bg-sky-500/10 hover:bg-sky-500/20 text-sky-700 dark:text-sky-300 text-xs font-semibold transition-colors cursor-pointer"
+                      >
+                        <Network className="w-3.5 h-3.5" />
+                        Mind Maps ({modSectionMaps})
                       </button>
 
                       <button
@@ -348,43 +457,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] hover:border-[var(--accent-terracotta)]/40 text-[var(--ink-primary)] text-xs font-medium transition-colors cursor-pointer"
                         >
                           <Terminal className="w-3.5 h-3.5 text-[var(--accent-terracotta)]" />
-                          Practice Labs ({modLabs.length})
+                          Studio Labs ({modLabs.length})
                         </button>
                       )}
-
-                      {getMindMapByModule(mod.id) && (
-                        <button
-                          type="button"
-                          onClick={() => setActiveMindMap(getMindMapByModule(mod.id) ?? null)}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--accent-clay-soft)]/55 hover:bg-[var(--accent-clay-soft)] text-[var(--accent-terracotta)] text-xs font-semibold transition-colors cursor-pointer"
-                        >
-                          <Network className="w-3.5 h-3.5" />
-                          Mind Map
-                        </button>
-                      )}
-
-                      <button
-                        type="button"
-                        onClick={() => onOpenModuleTables(mod.id)}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg border border-[var(--accent-terracotta)]/30 bg-[var(--accent-clay-soft)]/50 hover:bg-[var(--accent-clay-soft)] text-[var(--accent-terracotta)] text-xs font-semibold transition-colors cursor-pointer"
-                      >
-                        <Table2 className="w-3.5 h-3.5" />
-                        Decision Tables ({modTablesCount})
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => onOpenModuleTerms(mod.id)}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg border border-[var(--accent-amber)]/30 bg-[var(--accent-amber-soft)]/70 hover:bg-[var(--accent-amber-soft)] text-[var(--accent-amber)] text-xs font-semibold transition-colors cursor-pointer"
-                      >
-                        <Lightbulb className="w-3.5 h-3.5" />
-                        Explain Terms
-                      </button>
 
                       <button
                         type="button"
                         onClick={() => onOpenModuleDiagnostic(mod.id)}
-                        title="Practice-First: take a 5-question diagnostic before reading to jump straight to your gaps"
+                        title="Practice-First: take a 5-question diagnostic to pinpoint weak decision tables"
                         className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg border border-[var(--accent-sage)]/35 bg-[var(--accent-sage-soft)]/60 hover:bg-[var(--accent-sage-soft)] text-[var(--accent-sage)] text-xs font-semibold transition-colors cursor-pointer"
                       >
                         <Compass className="w-3.5 h-3.5" />
@@ -398,8 +478,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           })}
         </div>
       </section>
-
-      <MindMapLightbox mindMap={activeMindMap} onClose={() => setActiveMindMap(null)} />
     </div>
   );
 };

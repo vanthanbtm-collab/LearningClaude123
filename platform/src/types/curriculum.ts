@@ -100,6 +100,14 @@ export interface DecisionScenario {
   examTrap: string;
 }
 
+export interface DecisionCodeExample {
+  title: string;
+  language: 'python' | 'typescript' | 'json' | 'bash' | 'yaml' | 'markdown' | 'xml';
+  filename?: string;
+  caption?: string;
+  code: string;
+}
+
 export interface ReferenceTableEntry {
   id: string;
   moduleId: string;
@@ -116,6 +124,8 @@ export interface ReferenceTableEntry {
   isSupplemental?: boolean;
   /** Applied real-world scenarios teaching how to use this decision table on exam/practice questions */
   scenarios?: DecisionScenario[];
+  /** Optional copyable code/config example demonstrating the table's engineering pattern */
+  codeExample?: DecisionCodeExample;
 }
 
 export interface CurriculumData {

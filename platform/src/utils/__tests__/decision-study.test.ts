@@ -1,22 +1,37 @@
 import { describe, expect, it } from 'vitest';
-import tablesRaw from '../../data/generated/tables.json';
-import { SUPPLEMENTAL_DECISION_TABLES } from '../../data/decision-tables';
+import { ALL_DECISION_TABLES } from '../../data/decision-tables';
 import type { ReferenceTableEntry } from '../../types/curriculum';
 import {
   buildDecisionFlashcards,
   buildMatrixDrillQuestions,
   buildScenarioDrillQuestions,
+  buildWholeTableFlashcards,
 } from '../decision-study';
 
-const allTables: ReferenceTableEntry[] = [
-  ...SUPPLEMENTAL_DECISION_TABLES,
-  ...(tablesRaw as ReferenceTableEntry[]),
-];
+const allTables: ReferenceTableEntry[] = ALL_DECISION_TABLES;
 
 describe('Decision Table Active-Recall Generators (Flashcards & MCQs)', () => {
-  it('generates rich unique flashcards across all 81 Decision Tables with valid cues', () => {
+  it('generates 1 Whole-Table Flashcard per Decision Table with distinct IDs and full content', () => {
+    const tableCards = buildWholeTableFlashcards(allTables);
+    const rowCards = buildDecisionFlashcards(allTables);
+
+    expect(tableCards.length).toBe(allTables.length);
+    const rowIdSet = new Set(rowCards.map((c) => c.id));
+    const tableIdSet = new Set<string>();
+
+    for (const tc of tableCards) {
+      expect(tableIdSet.has(tc.id), `Duplicate whole-table card id: ${tc.id}`).toBe(false);
+      expect(rowIdSet.has(tc.id), `ID collision with row card: ${tc.id}`).toBe(false);
+      tableIdSet.add(tc.id);
+      expect(tc.tableTitle.length).toBeGreaterThan(0);
+      expect(tc.headers.length).toBeGreaterThanOrEqual(2);
+      expect(tc.rows.length).toBeGreaterThanOrEqual(1);
+    }
+  });
+
+  it('generates rich unique flashcards across all Decision Tables with valid cues', () => {
     const cards = buildDecisionFlashcards(allTables);
-    expect(cards.length).toBeGreaterThanOrEqual(300);
+    expect(cards.length).toBeGreaterThanOrEqual(220);
 
     const ids = new Set<string>();
     for (const card of cards) {
@@ -35,9 +50,9 @@ describe('Decision Table Active-Recall Generators (Flashcards & MCQs)', () => {
     }
   });
 
-  it('flattens all 90 curated scenarios cleanly into unified Scenario MCQs', () => {
+  it('flattens all 106 curated scenarios cleanly into unified Scenario MCQs', () => {
     const scenarioQs = buildScenarioDrillQuestions(allTables);
-    expect(scenarioQs.length).toBeGreaterThanOrEqual(90);
+    expect(scenarioQs.length).toBeGreaterThanOrEqual(106);
 
     const ids = new Set<string>();
     for (const q of scenarioQs) {

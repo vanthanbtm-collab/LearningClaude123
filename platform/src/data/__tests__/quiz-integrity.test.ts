@@ -1,10 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import curriculumRaw from '../generated/curriculum.json';
-import type { CurriculumData } from '../../types/curriculum';
+import { COURSE_MODULES } from '../modules';
 import { ALL_QUIZZES, C1098_QUIZZES } from '../quizzes';
 import { ALL_LABS } from '../labs';
-
-const curriculum = curriculumRaw as CurriculumData;
 
 describe('Quiz Bank Structural & Curriculum Integrity', () => {
   it('contains >= 235 unique questions spanning all 5 modules + 41 C1098 exam-prep MCQs', () => {
@@ -33,7 +30,7 @@ describe('Quiz Bank Structural & Curriculum Integrity', () => {
   });
 
   it('links every question to valid screenIds, valid labIds, and valid answer keys', () => {
-    const validScreenIds = new Set(curriculum.modules.flatMap((m) => m.screens.map((s) => s.id)));
+    const validScreenIds = new Set(COURSE_MODULES.flatMap((m) => m.screens.map((s) => s.id)));
     const validLabIds = new Set(ALL_LABS.map((l) => l.id));
 
     for (const q of ALL_QUIZZES) {

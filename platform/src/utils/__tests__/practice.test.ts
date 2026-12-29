@@ -1,11 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import curriculumRaw from '../../data/generated/curriculum.json';
+import { COURSE_MODULES } from '../../data/modules';
 import { SUPPLEMENTAL_DECISION_TABLES } from '../../data/decision-tables';
 import { ALL_LABS } from '../../data/labs';
 import { LAB_SOLUTIONS } from '../../data/labs/solutions';
 import { ALL_QUIZZES } from '../../data/quizzes';
 import { evaluatePermission, extractSettingsHierarchy } from '../../engine/permissions';
-import type { CurriculumData } from '../../types/curriculum';
 import {
   buildDiagnosticStudyPlan,
   computeScaledScore,
@@ -24,7 +23,7 @@ import {
   CCDVF_EXAM_SPEC,
 } from '../../data/c1098-blueprint';
 
-const curriculum = curriculumRaw as CurriculumData;
+const curriculum = { modules: COURSE_MODULES };
 
 describe('Practice Helpers, Diagnostic & Live Lab Verifier Safety', () => {
   it('evaluates exam scores and exact duration cleanly for both 25m and 90m exams', () => {

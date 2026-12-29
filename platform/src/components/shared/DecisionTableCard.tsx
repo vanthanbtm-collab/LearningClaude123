@@ -1,24 +1,145 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowUpRight,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
+  Code2,
   Compass,
   Eye,
   EyeOff,
   GraduationCap,
   Layers,
   Lightbulb,
+  Network,
   RotateCcw,
   Sparkles,
   XCircle,
 } from 'lucide-react';
-import type { DecisionScenario, ReferenceTableEntry } from '../../types/curriculum';
+import type { DecisionCodeExample, DecisionScenario, ReferenceTableEntry } from '../../types/curriculum';
+import { buildTableMindMap } from '../../utils/mindmap-builder';
 import { AutoKeywordText } from './KeywordHighlight';
+import { CodeBlock } from './CodeBlock';
+import { InteractiveMindMap } from './InteractiveMindMap';
 
 const CHOICE_LETTERS = ['A', 'B', 'C', 'D'] as const;
+
+export const DecisionCodeExampleDrawer: React.FC<{
+  example: DecisionCodeExample;
+  defaultOpen?: boolean;
+  embedded?: boolean;
+}> = ({ example, defaultOpen = false, embedded = false }) => {
+  const [open, setOpen] = useState(defaultOpen);
+
+  return (
+    <div
+      className={
+        embedded
+          ? 'rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden'
+          : 'border-t border-[var(--border-subtle)] bg-[var(--bg-canvas)]/45'
+      }
+    >
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          setOpen((v) => !v);
+        }}
+        className={`w-full ${embedded ? 'px-4 py-2.5' : 'px-5 py-3'} flex flex-wrap items-center justify-between gap-2 text-left hover:bg-[var(--bg-subtle)]/55 transition-colors cursor-pointer`}
+      >
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
+          <Code2 className="w-4 h-4 text-[var(--accent-terracotta)] shrink-0" />
+          <span className="text-xs font-semibold text-[var(--ink-primary)] truncate">
+            Code Example · {example.title}
+          </span>
+          <span className="px-2 py-0.5 rounded-md bg-[var(--bg-subtle)] border border-[var(--border-subtle)] font-mono-code text-[10px] font-semibold uppercase text-[var(--ink-secondary)] shrink-0">
+            {example.filename || example.language}
+          </span>
+        </div>
+        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--accent-terracotta)] shrink-0">
+          {open ? 'Hide Code' : 'View Code'}
+          {open ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+        </span>
+      </button>
+
+      {open && (
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className={`${embedded ? 'px-4 pb-3.5' : 'px-5 pb-4'} pt-2 border-t border-[var(--border-subtle)]/70 space-y-2`}
+        >
+          {example.caption && (
+            <p className="text-xs text-[var(--ink-secondary)] leading-relaxed">
+              <AutoKeywordText text={example.caption} />
+            </p>
+          )}
+          <CodeBlock
+            code={example.code}
+            language={example.language}
+            filename={example.filename}
+            compact
+          />
+        </div>
+      )}
+    </div>
+  );
+};
+
+export const DecisionTableMindMapDrawer: React.FC<{
+  table: ReferenceTableEntry;
+  open?: boolean;
+  onToggleOpen?: () => void;
+  embedded?: boolean;
+  onJumpToLesson?: (moduleId: string, screenId: string) => void;
+}> = ({ table, open: controlledOpen, onToggleOpen, embedded = false, onJumpToLesson }) => {
+  const [internalOpen, setInternalOpen] = useState(false);
+  const isOpen = controlledOpen !== undefined ? controlledOpen : internalOpen;
+  const toggle = onToggleOpen ?? (() => setInternalOpen((v) => !v));
+  const mindMap = useMemo(() => buildTableMindMap(table), [table]);
+
+  return (
+    <div
+      className={
+        embedded
+          ? 'rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden'
+          : 'border-t border-[var(--border-subtle)] bg-[var(--bg-canvas)]/45'
+      }
+    >
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          toggle();
+        }}
+        className={`w-full ${embedded ? 'px-4 py-2.5' : 'px-5 py-3'} flex flex-wrap items-center justify-between gap-2 text-left hover:bg-[var(--bg-subtle)]/55 transition-colors cursor-pointer`}
+      >
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
+          <Network className="w-4 h-4 text-[var(--accent-terracotta)] shrink-0" />
+          <span className="text-xs font-semibold text-[var(--ink-primary)] truncate">
+            Table Mind Map · Visual Branch Breakdown ({mindMap.branches.length} branches)
+          </span>
+        </div>
+        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--accent-terracotta)] shrink-0">
+          {isOpen ? 'Hide Mind Map' : 'View Mind Map'}
+          {isOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+        </span>
+      </button>
+
+      {isOpen && (
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className={`${embedded ? 'p-3' : 'px-5 pb-4 pt-3'} border-t border-[var(--border-subtle)]/70`}
+        >
+          <InteractiveMindMap
+            mindMap={mindMap}
+            compact
+            onJumpToLesson={onJumpToLesson}
+          />
+        </div>
+      )}
+    </div>
+  );
+};
 
 export const DecisionScenarioPractice: React.FC<{
   scenarios: DecisionScenario[];
@@ -264,12 +385,13 @@ export const DecisionTableCard: React.FC<DecisionTableCardProps> = ({
   onJumpToLesson,
   onPracticeFlashcards,
   onPracticeQuiz,
-  actionLabel = 'Open Lesson',
+  actionLabel = 'View Decision Table',
   anchorPrefix = 'tbl-',
   highlightBadge,
 }) => {
   const [maskMode, setMaskMode] = useState(false);
   const [revealedCells, setRevealedCells] = useState<Record<string, boolean>>({});
+  const [mindMapOpen, setMindMapOpen] = useState(false);
 
   const totalMaskableCells = table.rows.length * Math.max(0, table.headers.length - 1);
   const revealedCount = Object.values(revealedCells).filter(Boolean).length;
@@ -358,6 +480,20 @@ export const DecisionTableCard: React.FC<DecisionTableCardProps> = ({
             </button>
           )}
 
+          <button
+            type="button"
+            onClick={() => setMindMapOpen((v) => !v)}
+            title="Toggle visual Mind Map for this decision table"
+            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-medium transition-colors cursor-pointer ${
+              mindMapOpen
+                ? 'border-[var(--accent-terracotta)] bg-[var(--accent-clay-soft)] text-[var(--accent-terracotta)] font-semibold'
+                : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:border-[var(--accent-terracotta)]/50 hover:text-[var(--accent-terracotta)]'
+            }`}
+          >
+            <Network className="w-3 h-3" />
+            Mind Map
+          </button>
+
           {onPracticeQuiz && canQuiz && (
             <button
               type="button"
@@ -440,6 +576,13 @@ export const DecisionTableCard: React.FC<DecisionTableCardProps> = ({
           </div>
         </div>
       )}
+      {table.codeExample && <DecisionCodeExampleDrawer example={table.codeExample} />}
+      <DecisionTableMindMapDrawer
+        table={table}
+        open={mindMapOpen}
+        onToggleOpen={() => setMindMapOpen((v) => !v)}
+        onJumpToLesson={onJumpToLesson}
+      />
       {table.scenarios && table.scenarios.length > 0 && (
         <DecisionScenarioPractice scenarios={table.scenarios} />
       )}

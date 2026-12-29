@@ -1,4 +1,4 @@
-import glossaryRaw from '../data/generated/glossary.json';
+import { ORIGINAL_GLOSSARY } from '../data/glossary-original';
 import {
   ALL_CURATED_KEYWORDS,
   GLOSSARY_SIMPLE_ENGLISH,
@@ -97,7 +97,7 @@ export function getSimpleEnglishForTerm(term: string, fallbackDefinition?: strin
 }
 
 function buildCompiledKeywords(): CompiledPattern[] {
-  const glossary = glossaryRaw as GlossaryEntry[];
+  const glossary = ORIGINAL_GLOSSARY as GlossaryEntry[];
   const byKey = new Map<string, { needle: string; caseSensitive: boolean; match: KeywordMatch }>();
 
   const register = (phrase: string, match: KeywordMatch, caseSensitive = false) => {

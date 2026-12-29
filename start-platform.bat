@@ -1,9 +1,9 @@
 @echo off
 setlocal
-set "PATH=%LOCALAPPDATA%\Programs\nodejs;%PATH%"
+set "PATH=C:\Program Files\nodejs;%LOCALAPPDATA%\Programs\nodejs;%PATH%"
 cd /d "%~dp0platform"
 echo ========================================================================
-echo   Claude Certified Developer Foundations - Learning & Practice Platform
+echo   Claude Cert Mastery - Multi-Exam Prep, Decision Matrices & Code Studio
 echo ========================================================================
 echo.
 echo Starting local server on http://localhost:5173 ...

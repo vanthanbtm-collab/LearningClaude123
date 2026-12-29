@@ -1666,7 +1666,7 @@ export const StudioView: React.FC<StudioViewProps> = ({
                       onClick={() => onJumpToLesson(activeLab.moduleId, activeLab.screenId)}
                       className="text-[11px] text-zinc-400 hover:text-[#F29D80] underline cursor-pointer"
                     >
-                      Read Lesson
+                      View Decision Table
                     </button>
                   </div>
                   <h2 className="text-sm font-semibold text-zinc-100 mb-1.5">{activeLab.title}</h2>

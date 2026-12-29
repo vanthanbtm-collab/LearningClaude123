@@ -37,7 +37,7 @@ export interface UserProgressState {
   version: 1;
   theme: 'editorial-light' | 'dark';
   lastRoute: {
-    tab: 'dashboard' | 'study' | 'quiz' | 'studio' | 'reference';
+    tab: 'dashboard' | 'tables' | 'mindmaps' | 'quiz' | 'studio' | 'glossary' | 'study' | 'reference';
     moduleId?: string;
     screenId?: string;
     labId?: string;
