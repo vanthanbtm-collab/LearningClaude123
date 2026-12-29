@@ -12,19 +12,20 @@ import {
 const allTables: ReferenceTableEntry[] = ALL_DECISION_TABLES;
 
 describe('Interactive Mind Map Builders (Tables & Big Sections)', () => {
-  it('generates a detailed Table Mind Map for every single Decision Table (all 81)', () => {
+  it('generates a semantically pure Table Mind Map for every single Decision Table', () => {
     const ids = new Set<string>();
     for (const tbl of allTables) {
       const mm = buildTableMindMap(tbl);
       expect(ids.has(mm.id), `Duplicate table mind map id: ${mm.id}`).toBe(false);
       ids.add(mm.id);
       expect(mm.kind).toBe('table');
-      expect(mm.branches.length).toBeGreaterThanOrEqual(tbl.rows.length);
+      // Branches match the table's real rows 1:1 (examRule & codePattern live in summary metadata)
+      expect(mm.branches.length).toBe(tbl.rows.length);
       if (tbl.examTip) {
-        expect(mm.branches.some((b) => b.id.endsWith('-exam-rule'))).toBe(true);
+        expect(mm.examRule).toBe(tbl.examTip);
       }
       if (tbl.codeExample) {
-        expect(mm.branches.some((b) => b.id.endsWith('-code'))).toBe(true);
+        expect(mm.codePattern?.title).toBe(tbl.codeExample.title);
       }
     }
     expect(ids.size).toBe(allTables.length);
@@ -48,14 +49,22 @@ describe('Interactive Mind Map Builders (Tables & Big Sections)', () => {
     expect(byModule.m5).toBe(6);
   });
 
-  it('exports valid Markdown outline and well-formed vector SVG for both Table and Section mind maps', () => {
+  it('exports valid Markdown outline and well-formed vector SVG with role-tagged crisp keywords', () => {
     const tblMap = buildTableMindMap(allTables[0]);
     const secMaps = buildSectionMindMaps(COURSE_MODULES, allTables);
 
     for (const mm of [tblMap, secMaps[0]]) {
       const md = exportMindMapToMarkdown(mm);
-      expect(md).toContain(`# ${mm.title}`);
+      expect(md).toContain(`# ${mm.shortTitle}`);
       expect(md).toContain('- **');
+
+      for (const br of mm.branches) {
+        expect(br.title.length, `Branch too wordy: ${br.title}`).toBeLessThanOrEqual(42);
+        for (const lf of br.leaves) {
+          expect(lf.keyword.length, `Keyword too wordy: ${lf.keyword}`).toBeLessThanOrEqual(60);
+          expect(lf.tag, `Missing role tag for ${lf.keyword}`).toBeTruthy();
+        }
+      }
 
       const svg = exportMindMapToSvg(mm);
       expect(svg.startsWith('<svg ')).toBe(true);

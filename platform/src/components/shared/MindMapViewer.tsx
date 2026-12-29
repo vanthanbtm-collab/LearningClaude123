@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Download,
   Maximize2,
@@ -34,15 +35,15 @@ export const MindMapLightbox: React.FC<MindMapLightboxProps> = ({ mindMap, onClo
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [mindMap, onClose]);
 
-  if (!mindMap) return null;
+  if (!mindMap || typeof document === 'undefined') return null;
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex flex-col p-3 sm:p-5"
+      className="fixed inset-0 z-[9999] w-screen h-screen bg-black/85 backdrop-blur-xs flex flex-col p-2 sm:p-4"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-[1440px] mx-auto flex-1 flex flex-col rounded-2xl border border-zinc-700 bg-[#141416] overflow-hidden shadow-2xl"
+        className="w-full h-full flex flex-col rounded-2xl border border-zinc-700 bg-[#141416] overflow-hidden shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Lightbox Controls */}
@@ -104,7 +105,7 @@ export const MindMapLightbox: React.FC<MindMapLightboxProps> = ({ mindMap, onClo
         </div>
 
         {/* Scrollable Zoom Canvas */}
-        <div className="flex-1 overflow-auto p-4 flex items-center justify-center bg-[#0F0F12]">
+        <div className="flex-1 min-h-0 overflow-auto p-4 flex items-center justify-center bg-[#0F0F12]">
           <img
             src={mindMap.imagePath}
             alt={`${mindMap.title} Mind Map`}
@@ -113,7 +114,8 @@ export const MindMapLightbox: React.FC<MindMapLightboxProps> = ({ mindMap, onClo
           />
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 
