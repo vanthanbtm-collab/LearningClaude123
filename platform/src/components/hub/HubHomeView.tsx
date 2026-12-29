@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import type { CertificationTrack, TrackAccent } from '../../data/tracks';
 import { getTrackBundle, hasTrackBundle } from '../../data/track-registry';
+import { getTrackScopedProgress } from '../../store/useProgressStore';
 import { buildSectionMindMaps } from '../../utils/mindmap-builder';
 import type { UserProgressState } from '../../types/progress';
 
@@ -199,6 +200,56 @@ export const HubHomeView: React.FC<HubHomeViewProps> = ({ tracks, progress, onEn
         </div>
       </section>
 
+      {/* Certification Career Path Progression Strip */}
+      <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-4 shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <span className="text-[10.5px] font-bold uppercase tracking-[0.14em] text-[var(--ink-muted)]">
+            Claude Certification Progression Path
+          </span>
+          <span className="text-[11px] text-[var(--ink-muted)]">
+            Foundations → Developer → Professional → Architect
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {(['ccf', 'ccdv-f', 'ccp', 'cca'] as const).map((tid, idx) => {
+            const tr = tracks.find((t) => t.id === tid);
+            if (!tr) return null;
+            const accent = ACCENT_META[tr.accentColor];
+            const isActive = tr.status === 'active';
+            return (
+              <React.Fragment key={tr.id}>
+                <button
+                  type="button"
+                  onClick={() =>
+                    isActive ? onEnterTrack(tr.id, 'dashboard') : setBlueprintTrack(tr)
+                  }
+                  className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer ${
+                    isActive
+                      ? 'border-[var(--accent-terracotta)] bg-[var(--accent-clay-soft)]/70 text-[var(--ink-primary)] shadow-xs'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)]/70 hover:border-[var(--border-strong)] text-[var(--ink-secondary)]'
+                  }`}
+                >
+                  <span className={`w-2 h-2 rounded-full ${accent.dot}`} />
+                  <span className={`font-mono-code text-[10.5px] font-bold ${accent.text}`}>
+                    {tr.code}
+                  </span>
+                  <span>{tr.shortName}</span>
+                  {isActive && (
+                    <span className="px-1.5 py-0.5 rounded-full bg-[var(--accent-sage-soft)] text-[var(--accent-sage)] text-[9px] font-bold uppercase">
+                      Live
+                    </span>
+                  )}
+                </button>
+                {idx < 3 && (
+                  <ArrowRight className="w-3.5 h-3.5 text-[var(--ink-muted)] hidden sm:block shrink-0" />
+                )}
+              </React.Fragment>
+            );
+          })}
+        </div>
+      </section>
+
       {/* Active Big Certification Cards (Featured Full-Width Bento Cards) */}
       {visibleActive.length > 0 && (
         <section className="space-y-4">
@@ -215,15 +266,17 @@ export const HubHomeView: React.FC<HubHomeViewProps> = ({ tracks, progress, onEn
             {visibleActive.map((track) => {
               const accent = ACCENT_META[track.accentColor];
               const bundle = getTrackBundle(track.id);
+              const scopedProgress = getTrackScopedProgress(progress, track.id);
+              const scopedCardStatus = scopedProgress.decisionStudy?.cardStatusById ?? cardStatusById;
               const sectionMaps = buildSectionMindMaps(bundle.modules, bundle.tables);
               const masteredTables = bundle.tables.filter(
-                (t) => cardStatusById[`tblfc-${t.id}`] === 'mastered'
+                (t) => scopedCardStatus[`tblfc-${t.id}`] === 'mastered'
               ).length;
               const masteredQs = bundle.quizzes.filter(
-                (q) => (progress.quizzes.byQuestionId[q.id]?.correctCount ?? 0) > 0
+                (q) => (scopedProgress.quizzes.byQuestionId[q.id]?.correctCount ?? 0) > 0
               ).length;
               const doneLabs = bundle.labs.filter((l) =>
-                progress.labs.completedLabIds.includes(l.id)
+                scopedProgress.labs.completedLabIds.includes(l.id)
               ).length;
               const overallPct = Math.round(
                 ((masteredTables / Math.max(1, bundle.tables.length) +

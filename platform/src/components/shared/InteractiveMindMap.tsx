@@ -14,6 +14,7 @@ import {
   Maximize2,
   Network,
   RotateCcw,
+  Search,
   Sparkles,
   X,
   ZoomIn,
@@ -125,6 +126,15 @@ function leafToneToMindMapTone(leaf: MindMapLeaf, fallback: MindMapTone): MindMa
   return fallback;
 }
 
+interface MiniBox {
+  id: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  tone: MindMapTone;
+}
+
 interface CardTreeStageProps {
   mindMap: StructuredMindMap;
   treeStyle: 'cards' | 'leaves';
@@ -135,6 +145,8 @@ interface CardTreeStageProps {
   hoveredId: string | null;
   onHoverId: (id: string | null) => void;
   zoom: number;
+  onZoomChange: (nextZoom: number) => void;
+  searchQuery?: string;
   isModal: boolean;
   compact: boolean;
   onAutoFitScale?: (fitZoom: number) => void;
@@ -150,6 +162,8 @@ const CardTreeStage: React.FC<CardTreeStageProps> = ({
   hoveredId,
   onHoverId,
   zoom,
+  onZoomChange,
+  searchQuery = '',
   isModal,
   compact,
   onAutoFitScale,
@@ -166,7 +180,14 @@ const CardTreeStage: React.FC<CardTreeStageProps> = ({
   });
 
   const [edges, setEdges] = useState<TreeEdge[]>([]);
+  const [miniBoxes, setMiniBoxes] = useState<MiniBox[]>([]);
   const [stageSize, setStageSize] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
+  const [vpRect, setVpRect] = useState<{ x: number; y: number; w: number; h: number }>({
+    x: 0,
+    y: 0,
+    w: 1,
+    h: 1,
+  });
 
   const registerNode = useCallback((id: string) => {
     return (el: HTMLElement | null) => {
@@ -239,7 +260,9 @@ const CardTreeStage: React.FC<CardTreeStageProps> = ({
     setStageSize((prev) => (prev.w === rawW && prev.h === rawH ? prev : { w: rawW, h: rawH }));
 
     const nextEdges: TreeEdge[] = [];
+    const toneByNodeId: Record<string, MindMapTone> = { [mindMap.id]: 'terracotta' };
     for (const spec of edgeSpecs) {
+      toneByNodeId[spec.toId] = spec.tone;
       const fromEl = nodeElMap.current.get(spec.fromId);
       const toEl = nodeElMap.current.get(spec.toId);
       if (!fromEl || !toEl) continue;
@@ -257,7 +280,77 @@ const CardTreeStage: React.FC<CardTreeStageProps> = ({
       nextEdges.push({ ...spec, d, x1, y1, x2, y2 });
     }
     setEdges(nextEdges);
-  }, [edgeSpecs]);
+
+    if (isModal) {
+      const nextBoxes: MiniBox[] = [];
+      nodeElMap.current.forEach((el, id) => {
+        const r = el.getBoundingClientRect();
+        nextBoxes.push({
+          id,
+          x: (r.left - stageRect.left) / scaleX,
+          y: (r.top - stageRect.top) / scaleY,
+          w: r.width / scaleX,
+          h: r.height / scaleY,
+          tone: toneByNodeId[id] ?? 'terracotta',
+        });
+      });
+      setMiniBoxes(nextBoxes);
+    }
+  }, [edgeSpecs, isModal, mindMap.id]);
+
+  const syncViewportIndicator = useCallback(() => {
+    const vp = viewportRef.current;
+    if (!vp || stageSize.w === 0 || stageSize.h === 0) return;
+    const totalW = Math.max(1, stageSize.w * zoom);
+    const totalH = Math.max(1, stageSize.h * zoom);
+    setVpRect({
+      x: Math.min(1, vp.scrollLeft / totalW),
+      y: Math.min(1, vp.scrollTop / totalH),
+      w: Math.min(1, vp.clientWidth / totalW),
+      h: Math.min(1, vp.clientHeight / totalH),
+    });
+  }, [stageSize.w, stageSize.h, zoom]);
+
+  useEffect(() => {
+    if (isModal) syncViewportIndicator();
+  }, [isModal, syncViewportIndicator]);
+
+  // Compute node search matches when searchQuery is active in Full Screen
+  const searchMatchedIds = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return null;
+    const matched = new Set<string>();
+    if (`${mindMap.title} ${mindMap.shortTitle} ${mindMap.topicCluster}`.toLowerCase().includes(q)) {
+      matched.add(mindMap.id);
+    }
+    for (const br of mindMap.branches) {
+      const brHay = `${br.fullTitle ?? br.title} ${br.leaves.map((l) => `${l.tag ?? ''} ${l.text}`).join(' ')}`.toLowerCase();
+      if (brHay.includes(q)) matched.add(br.id);
+      br.leaves.forEach((lf, li) => {
+        if (`${lf.tag ?? ''} ${lf.label ?? ''} ${lf.text}`.toLowerCase().includes(q)) {
+          matched.add(`${br.id}-lf-${li}`);
+        }
+      });
+      for (const ch of br.children ?? []) {
+        const chHay = `${ch.fullTitle ?? ch.title} ${ch.leaves.map((l) => `${l.tag ?? ''} ${l.text}`).join(' ')}`.toLowerCase();
+        if (chHay.includes(q)) matched.add(ch.id);
+        ch.leaves.forEach((lf, li) => {
+          if (`${lf.tag ?? ''} ${lf.label ?? ''} ${lf.text}`.toLowerCase().includes(q)) {
+            matched.add(`${ch.id}-lf-${li}`);
+          }
+        });
+      }
+    }
+    return matched;
+  }, [mindMap, searchQuery]);
+
+  // Smoothly scroll first matched node into view when searching
+  useEffect(() => {
+    if (!searchMatchedIds || searchMatchedIds.size === 0) return;
+    const firstId = Array.from(searchMatchedIds)[0];
+    const el = nodeElMap.current.get(firstId);
+    el?.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
+  }, [searchMatchedIds]);
 
   useLayoutEffect(() => {
     recomputeEdges();
@@ -427,8 +520,18 @@ const CardTreeStage: React.FC<CardTreeStageProps> = ({
   const scaledH = stageSize.h > 0 ? Math.ceil(stageSize.h * zoom) : undefined;
 
   return (
+    <div className={`relative ${isModal ? 'flex-1 min-h-0 flex flex-col' : ''}`}>
     <div
       ref={viewportRef}
+      onScroll={isModal ? syncViewportIndicator : undefined}
+      onWheel={(e) => {
+        if (e.ctrlKey || e.metaKey) {
+          e.preventDefault();
+          const delta = e.deltaY < 0 ? 0.1 : -0.1;
+          const next = Math.min(1.8, Math.max(0.5, Number((zoom + delta).toFixed(2))));
+          onZoomChange(next);
+        }
+      }}
       onMouseDown={(e) => {
         if (!viewportRef.current) return;
         if ((e.target as HTMLElement).closest('[data-card-interactive="true"], button')) return;
@@ -571,7 +674,10 @@ const CardTreeStage: React.FC<CardTreeStageProps> = ({
               const hasExpandableLeaves = treeStyle === 'leaves' && br.leaves.length > 0;
               const hasInlineBody = !hasSubBranches && treeStyle === 'cards' && br.leaves.length > 0;
               const isSelected = selectedCard?.id === br.id;
-              const isDimmed = activeNodeSet !== null && !activeNodeSet.has(br.id);
+              const isSearchHit = Boolean(searchMatchedIds?.has(br.id));
+              const isDimmed =
+                (searchMatchedIds !== null && !isSearchHit) ||
+                (activeNodeSet !== null && !activeNodeSet.has(br.id));
 
               return (
                 <div key={br.id} className="flex items-center gap-10 sm:gap-12">
@@ -589,10 +695,12 @@ const CardTreeStage: React.FC<CardTreeStageProps> = ({
                           ? 'w-[250px] sm:w-[270px]'
                           : 'w-[240px] sm:w-[265px]'
                     } ${
-                      isSelected
-                        ? `ring-2 ${style.ring}`
-                        : 'border-[var(--border-subtle)] hover:border-[var(--border-strong)]'
-                    } ${isDimmed ? 'opacity-50' : 'opacity-100'}`}
+                      isSearchHit
+                        ? 'ring-2 ring-amber-400 border-amber-500'
+                        : isSelected
+                          ? `ring-2 ${style.ring}`
+                          : 'border-[var(--border-subtle)] hover:border-[var(--border-strong)]'
+                    } ${isDimmed ? 'opacity-40' : 'opacity-100'}`}
                   >
                     {/* Colored Top Accent Stripe */}
                     <div className={`h-1 w-full ${style.accentBar}`} />
@@ -662,7 +770,10 @@ const CardTreeStage: React.FC<CardTreeStageProps> = ({
                         const cStyle = TONE_STYLES[ch.tone] ?? style;
                         const cCollapsed = Boolean(collapsed[ch.id]);
                         const cSelected = selectedCard?.id === ch.id;
-                        const cDimmed = activeNodeSet !== null && !activeNodeSet.has(ch.id);
+                        const cSearchHit = Boolean(searchMatchedIds?.has(ch.id));
+                        const cDimmed =
+                          (searchMatchedIds !== null && !cSearchHit) ||
+                          (activeNodeSet !== null && !activeNodeSet.has(ch.id));
 
                         return (
                           <div key={ch.id} className="flex items-center gap-9">
@@ -675,10 +786,12 @@ const CardTreeStage: React.FC<CardTreeStageProps> = ({
                               className={`card-tree-node rounded-xl border bg-[var(--bg-surface)] overflow-hidden cursor-pointer shrink-0 ${
                                 treeStyle === 'cards' ? 'w-[300px] sm:w-[335px]' : 'w-[220px] sm:w-[240px]'
                               } ${
-                                cSelected
-                                  ? `ring-2 ${cStyle.ring}`
-                                  : 'border-[var(--border-subtle)] hover:border-[var(--border-strong)]'
-                              } ${cDimmed ? 'opacity-50' : 'opacity-100'}`}
+                                cSearchHit
+                                  ? 'ring-2 ring-amber-400 border-amber-500'
+                                  : cSelected
+                                    ? `ring-2 ${cStyle.ring}`
+                                    : 'border-[var(--border-subtle)] hover:border-[var(--border-strong)]'
+                              } ${cDimmed ? 'opacity-40' : 'opacity-100'}`}
                             >
                               <div className={`h-0.5 w-full ${cStyle.accentBar}`} />
                               <div className="px-3 py-2 flex items-start justify-between gap-2 bg-[var(--bg-subtle)]/35">
@@ -733,6 +846,60 @@ const CardTreeStage: React.FC<CardTreeStageProps> = ({
         </div>
       </div>
     </div>
+
+    {/* Interactive Corner Minimap in Full-Screen Mode */}
+    {isModal && stageSize.w > 0 && stageSize.h > 0 && miniBoxes.length > 0 && (
+      <div
+        title="Click anywhere on Minimap to jump across the Card-Style Tree"
+        onClick={(e) => {
+          const vp = viewportRef.current;
+          if (!vp) return;
+          const rect = e.currentTarget.getBoundingClientRect();
+          const rx = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+          const ry = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+          vp.scrollTo({
+            left: rx * stageSize.w * zoom - vp.clientWidth / 2,
+            top: ry * stageSize.h * zoom - vp.clientHeight / 2,
+            behavior: 'smooth',
+          });
+        }}
+        className="hidden sm:block absolute bottom-3 right-3 z-30 w-44 h-28 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)]/92 backdrop-blur-xs shadow-lg overflow-hidden cursor-crosshair p-1.5"
+      >
+        <svg
+          viewBox={`0 0 ${stageSize.w} ${stageSize.h}`}
+          preserveAspectRatio="xMidYMid meet"
+          className="w-full h-full"
+        >
+          {miniBoxes.map((b) => {
+            const pal = SVG_TONE_PALETTE[b.tone] ?? SVG_TONE_PALETTE.terracotta;
+            const isHit = Boolean(searchMatchedIds?.has(b.id));
+            return (
+              <rect
+                key={b.id}
+                x={b.x}
+                y={b.y}
+                width={b.w}
+                height={b.h}
+                rx={12}
+                fill={isHit ? '#F59E0B' : pal.stroke}
+                opacity={isHit ? 0.95 : 0.45}
+              />
+            );
+          })}
+          <rect
+            x={vpRect.x * stageSize.w}
+            y={vpRect.y * stageSize.h}
+            width={Math.max(40, vpRect.w * stageSize.w)}
+            height={Math.max(30, vpRect.h * stageSize.h)}
+            rx={10}
+            fill="rgba(217, 119, 87, 0.14)"
+            stroke="#D97757"
+            strokeWidth={Math.max(8, stageSize.w * 0.012)}
+          />
+        </svg>
+      </div>
+    )}
+    </div>
   );
 };
 
@@ -776,6 +943,7 @@ export const InteractiveMindMap: React.FC<InteractiveMindMapProps> = ({
   const [fitZoom, setFitZoom] = useState(1);
   const [copiedMd, setCopiedMd] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
 
   useEffect(() => {
     setCollapsed(buildInitialCollapsed(mindMap, defaultExpandedLevel));
@@ -787,8 +955,14 @@ export const InteractiveMindMap: React.FC<InteractiveMindMapProps> = ({
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setFullscreen(false);
-      else if (e.key === '+' || e.key === '=')
+      const target = e.target as HTMLElement | null;
+      const typing = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA');
+      if (e.key === 'Escape') {
+        if (searchQuery) setSearchQuery('');
+        else setFullscreen(false);
+      } else if (typing) {
+        return;
+      } else if (e.key === '+' || e.key === '=')
         setZoom((z) => Math.min(1.8, Number((z + 0.15).toFixed(2))));
       else if (e.key === '-') setZoom((z) => Math.max(0.55, Number((z - 0.15).toFixed(2))));
       else if (e.key === '0') setZoom(fitZoom);
@@ -798,7 +972,7 @@ export const InteractiveMindMap: React.FC<InteractiveMindMapProps> = ({
       document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', onKey);
     };
-  }, [fullscreen, fitZoom]);
+  }, [fullscreen, fitZoom, searchQuery]);
 
   const toggleCollapse = (id: string) => {
     setCollapsed((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -1116,6 +1290,7 @@ export const InteractiveMindMap: React.FC<InteractiveMindMapProps> = ({
           hoveredId={hoveredId}
           onHoverId={setHoveredId}
           zoom={zoom}
+          onZoomChange={setZoom}
           isModal={false}
           compact={compact}
         />
@@ -1144,7 +1319,30 @@ export const InteractiveMindMap: React.FC<InteractiveMindMapProps> = ({
                     {mindMap.title} — Card-Style Tree
                   </h3>
                 </div>
-                {renderToolbarButtons(true)}
+                <div className="flex flex-wrap items-center gap-2">
+                  {/* Search & Highlight Nodes inside Full Screen */}
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 text-[var(--ink-muted)] absolute left-2.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder="Find node…"
+                      className="w-36 sm:w-44 pl-8 pr-6 py-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-xs text-[var(--ink-primary)] focus:outline-none focus:border-[var(--accent-terracotta)]"
+                    />
+                    {searchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setSearchQuery('')}
+                        className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[var(--ink-muted)] hover:text-[var(--ink-primary)] cursor-pointer"
+                        aria-label="Clear node search"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    )}
+                  </div>
+                  {renderToolbarButtons(true)}
+                </div>
               </div>
 
               <CardTreeStage
@@ -1157,6 +1355,8 @@ export const InteractiveMindMap: React.FC<InteractiveMindMapProps> = ({
                 hoveredId={hoveredId}
                 onHoverId={setHoveredId}
                 zoom={zoom}
+                onZoomChange={setZoom}
+                searchQuery={searchQuery}
                 isModal={true}
                 compact={false}
                 onAutoFitScale={setFitZoom}

@@ -20,7 +20,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import type { DecisionCodeExample, DecisionScenario, ReferenceTableEntry } from '../../types/curriculum';
-import { buildTableMindMap } from '../../utils/mindmap-builder';
+import { buildTableMindMap, headerToRoleTag } from '../../utils/mindmap-builder';
 import { AutoKeywordText } from './KeywordHighlight';
 import { CodeBlock } from './CodeBlock';
 import { InteractiveMindMap } from './InteractiveMindMap';
@@ -374,6 +374,8 @@ export const DecisionScenarioPractice: React.FC<{
 
 interface DecisionTableCardProps {
   table: ReferenceTableEntry;
+  cardStatus?: 'mastered' | 'review';
+  onToggleMastered?: () => void;
   onJumpToLesson?: (moduleId: string, screenId: string) => void;
   onPracticeFlashcards?: (table: ReferenceTableEntry) => void;
   onPracticeQuiz?: (table: ReferenceTableEntry) => void;
@@ -383,8 +385,18 @@ interface DecisionTableCardProps {
   highlightBadge?: string;
 }
 
+const MODULE_TOP_BAR: Record<string, string> = {
+  m1: 'bg-[#D97757]',
+  m2: 'bg-[#0284C7]',
+  m3: 'bg-[#7C3AED]',
+  m4: 'bg-[#E11D48]',
+  m5: 'bg-[#2F7D57]',
+};
+
 export const DecisionTableCard: React.FC<DecisionTableCardProps> = ({
   table,
+  cardStatus,
+  onToggleMastered,
   onJumpToLesson,
   onPracticeFlashcards,
   onPracticeQuiz,
@@ -395,9 +407,9 @@ export const DecisionTableCard: React.FC<DecisionTableCardProps> = ({
 }) => {
   const [maskMode, setMaskMode] = useState(false);
   const [revealedCells, setRevealedCells] = useState<Record<string, boolean>>({});
-  const [viewMode, setViewMode] = useState<'table' | 'tree'>('table');
-  const [mindMapOpen, setMindMapOpen] = useState(false);
+  const [viewMode, setViewMode] = useState<'table' | 'tree' | 'code'>('table');
   const tableMindMap = useMemo(() => buildTableMindMap(table), [table]);
+  const isMastered = cardStatus === 'mastered';
 
   const totalMaskableCells = table.rows.length * Math.max(0, table.headers.length - 1);
   const revealedCount = Object.values(revealedCells).filter(Boolean).length;
@@ -421,185 +433,277 @@ export const DecisionTableCard: React.FC<DecisionTableCardProps> = ({
     setRevealedCells(all);
   };
 
+  const colTags = useMemo(
+    () => table.headers.map((h, ci) => (ci === 0 ? 'KEY' : headerToRoleTag(h))),
+    [table.headers]
+  );
+
   return (
     <div
       id={`${anchorPrefix}${table.id}`}
       className="scroll-mt-20 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden shadow-xs"
     >
-      <div className="px-5 py-3.5 bg-[var(--bg-subtle)]/70 border-b border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <div className="flex flex-wrap items-center gap-2 mb-0.5">
-            <span className="text-[11px] font-mono-code text-[var(--accent-terracotta)] font-semibold">
-              {table.moduleId.toUpperCase()} · {table.topicCluster}
-            </span>
-            {table.isSupplemental && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--accent-amber-soft)] text-[var(--accent-amber)] text-[10px] font-semibold">
-                <Sparkles className="w-2.5 h-2.5" />
-                Exam Cheat-Sheet
+      <div className={`h-1 w-full ${MODULE_TOP_BAR[table.moduleId] ?? 'bg-[#D97757]'}`} />
+
+      <div className="px-5 py-3.5 bg-[var(--bg-subtle)]/65 border-b border-[var(--border-subtle)] space-y-2.5">
+        {/* Row 1: Full-width Title + Mastered button (never squishes title vertically!) */}
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2 mb-1">
+              <span className="text-[11px] font-mono-code text-[var(--accent-terracotta)] font-bold">
+                {table.moduleId.toUpperCase()} · {table.topicCluster}
               </span>
-            )}
-            {highlightBadge && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--accent-sage-soft)] text-[var(--accent-sage)] text-[10px] font-semibold">
-                {highlightBadge}
-              </span>
-            )}
+              {table.isSupplemental && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--accent-amber-soft)] text-[var(--accent-amber)] text-[10px] font-semibold">
+                  <Sparkles className="w-2.5 h-2.5" />
+                  Exam Cheat-Sheet
+                </span>
+              )}
+              {isMastered && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--accent-sage-soft)] text-[var(--accent-sage)] text-[10px] font-semibold">
+                  <CheckCircle2 className="w-2.5 h-2.5" />
+                  Mastered
+                </span>
+              )}
+              {highlightBadge && !isMastered && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--accent-sage-soft)] text-[var(--accent-sage)] text-[10px] font-semibold">
+                  {highlightBadge}
+                </span>
+              )}
+            </div>
+            <h3 className="text-base sm:text-[17px] font-semibold text-[var(--ink-primary)] leading-snug">
+              {table.title}
+            </h3>
           </div>
-          <h3 className="text-sm font-semibold text-[var(--ink-primary)]">{table.title}</h3>
+
+          {onToggleMastered && (
+            <button
+              type="button"
+              onClick={onToggleMastered}
+              title={isMastered ? 'Marked Mastered — click to switch to Review' : 'Mark this Decision Table as Mastered'}
+              className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors cursor-pointer ${
+                isMastered
+                  ? 'border-[var(--accent-sage)]/50 bg-[var(--accent-sage-soft)] text-[var(--accent-sage)]'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:border-[var(--accent-sage)]/60 hover:text-[var(--accent-sage)]'
+              }`}
+            >
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              {isMastered ? 'Mastered ✓' : 'Mark Done'}
+            </button>
+          )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
-          {/* Instant Matrix <-> Card Tree Switcher */}
-          <div className="inline-flex rounded-lg p-0.5 bg-[var(--bg-surface)] border border-[var(--border-subtle)]">
-            <button
-              type="button"
-              onClick={() => setViewMode('table')}
-              title="Classic Decision Matrix view"
-              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
-                viewMode === 'table'
-                  ? 'bg-[var(--accent-clay-soft)] text-[var(--accent-terracotta)]'
-                  : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
-              }`}
-            >
-              <Table2 className="w-3 h-3" />
-              Matrix
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode('tree')}
-              title="Interactive Card-Style Tree view"
-              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
-                viewMode === 'tree'
-                  ? 'bg-[var(--accent-clay-soft)] text-[var(--accent-terracotta)]'
-                  : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
-              }`}
-            >
-              <Network className="w-3 h-3" />
-              Card Tree
-            </button>
+        {/* Row 2: Clean View & Practice Toolbar */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {/* Unified View Switcher: Matrix | Card Tree | Code */}
+            <div className="inline-flex rounded-lg p-0.5 bg-[var(--bg-surface)] border border-[var(--border-subtle)]">
+              <button
+                type="button"
+                onClick={() => setViewMode('table')}
+                title="Decision Matrix view"
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
+                  viewMode === 'table'
+                    ? 'bg-[var(--accent-clay-soft)] text-[var(--accent-terracotta)]'
+                    : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
+                }`}
+              >
+                <Table2 className="w-3 h-3" />
+                Matrix
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('tree')}
+                title="Interactive Card-Style Tree view"
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
+                  viewMode === 'tree'
+                    ? 'bg-[var(--accent-clay-soft)] text-[var(--accent-terracotta)]'
+                    : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
+                }`}
+              >
+                <Network className="w-3 h-3" />
+                Card Tree
+              </button>
+              {table.codeExample && (
+                <button
+                  type="button"
+                  onClick={() => setViewMode('code')}
+                  title={`Code pattern: ${table.codeExample.title}`}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
+                    viewMode === 'code'
+                      ? 'bg-[var(--accent-clay-soft)] text-[var(--accent-terracotta)]'
+                      : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
+                  }`}
+                >
+                  <Code2 className="w-3 h-3" />
+                  Code
+                </button>
+              )}
+            </div>
+
+            {viewMode === 'table' && totalMaskableCells > 0 && (
+              <button
+                type="button"
+                onClick={toggleMaskMode}
+                title="Hide answer columns and click individual cells to self-test recall"
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-medium transition-colors cursor-pointer ${
+                  maskMode
+                    ? 'border-[var(--accent-terracotta)] bg-[var(--accent-clay-soft)] text-[var(--accent-terracotta)] font-semibold'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]'
+                }`}
+              >
+                {maskMode ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
+                {maskMode ? `Revealed ${revealedCount}/${totalMaskableCells}` : 'Hide Cells'}
+              </button>
+            )}
+
+            {viewMode === 'table' && maskMode && revealedCount < totalMaskableCells && (
+              <button
+                type="button"
+                onClick={revealAllCells}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[11px] font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] cursor-pointer"
+              >
+                Reveal All
+              </button>
+            )}
           </div>
 
-          {viewMode === 'table' && totalMaskableCells > 0 && (
-            <button
-              type="button"
-              onClick={toggleMaskMode}
-              title="Hide answer columns and click individual cells to self-test recall"
-              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-medium transition-colors cursor-pointer ${
-                maskMode
-                  ? 'border-[var(--accent-terracotta)] bg-[var(--accent-clay-soft)] text-[var(--accent-terracotta)] font-semibold'
-                  : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]'
-              }`}
-            >
-              {maskMode ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
-              {maskMode ? `Exit Hide (${revealedCount}/${totalMaskableCells})` : 'Hide Cells'}
-            </button>
-          )}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {/* Compact Practice Group */}
+            {(onPracticeFlashcards || onPracticeQuiz || onPracticeMatch) && (
+              <div className="inline-flex items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] divide-x divide-[var(--border-subtle)] overflow-hidden">
+                {onPracticeFlashcards && table.rows.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => onPracticeFlashcards(table)}
+                    title="Drill this table as Flashcards"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-[var(--ink-secondary)] hover:bg-[var(--accent-clay-soft)]/50 hover:text-[var(--accent-terracotta)] transition-colors cursor-pointer"
+                  >
+                    <Layers className="w-3 h-3" />
+                    Cards
+                  </button>
+                )}
+                {onPracticeQuiz && canQuiz && (
+                  <button
+                    type="button"
+                    onClick={() => onPracticeQuiz(table)}
+                    title="Drill this table with Multiple-Choice Quiz"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-[var(--ink-secondary)] hover:bg-[var(--accent-clay-soft)]/50 hover:text-[var(--accent-terracotta)] transition-colors cursor-pointer"
+                  >
+                    <GraduationCap className="w-3 h-3" />
+                    Quiz
+                  </button>
+                )}
+                {onPracticeMatch && table.rows.length >= 2 && (
+                  <button
+                    type="button"
+                    onClick={() => onPracticeMatch(table)}
+                    title="Play Arrange & Match game on this table"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-[var(--ink-secondary)] hover:bg-[var(--accent-amber-soft)]/60 hover:text-[var(--accent-amber)] transition-colors cursor-pointer"
+                  >
+                    <Gamepad2 className="w-3 h-3" />
+                    Match
+                  </button>
+                )}
+              </div>
+            )}
 
-          {viewMode === 'table' && maskMode && revealedCount < totalMaskableCells && (
-            <button
-              type="button"
-              onClick={revealAllCells}
-              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[11px] font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] cursor-pointer"
-            >
-              Reveal All
-            </button>
-          )}
-
-          {onPracticeFlashcards && table.rows.length > 0 && (
-            <button
-              type="button"
-              onClick={() => onPracticeFlashcards(table)}
-              title="Drill just this table as interactive flashcards"
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--accent-terracotta)]/50 text-[11px] font-medium text-[var(--ink-secondary)] hover:text-[var(--accent-terracotta)] transition-colors cursor-pointer"
-            >
-              <Layers className="w-3 h-3" />
-              Flashcards
-            </button>
-          )}
-
-          {viewMode === 'table' && (
-            <button
-              type="button"
-              onClick={() => setMindMapOpen((v) => !v)}
-              title="Open expandable Mind Map drawer below table"
-              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-medium transition-colors cursor-pointer ${
-                mindMapOpen
-                  ? 'border-[var(--accent-terracotta)] bg-[var(--accent-clay-soft)] text-[var(--accent-terracotta)] font-semibold'
-                  : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:border-[var(--accent-terracotta)]/50 hover:text-[var(--accent-terracotta)]'
-              }`}
-            >
-              <Network className="w-3 h-3" />
-              Mind Map
-            </button>
-          )}
-
-          {onPracticeQuiz && canQuiz && (
-            <button
-              type="button"
-              onClick={() => onPracticeQuiz(table)}
-              title="Drill just this table with multiple-choice questions"
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--accent-terracotta)]/50 text-[11px] font-medium text-[var(--ink-secondary)] hover:text-[var(--accent-terracotta)] transition-colors cursor-pointer"
-            >
-              <GraduationCap className="w-3 h-3" />
-              Quiz
-            </button>
-          )}
-
-          {onPracticeMatch && table.rows.length >= 2 && (
-            <button
-              type="button"
-              onClick={() => onPracticeMatch(table)}
-              title="Play Arrange & Match game on this decision table"
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--accent-terracotta)]/50 text-[11px] font-medium text-[var(--ink-secondary)] hover:text-[var(--accent-terracotta)] transition-colors cursor-pointer"
-            >
-              <Gamepad2 className="w-3 h-3" />
-              Match
-            </button>
-          )}
-
-          {onJumpToLesson && (
-            <button
-              type="button"
-              onClick={() => onJumpToLesson(table.moduleId, table.screenId)}
-              className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-[var(--accent-terracotta)] hover:underline cursor-pointer"
-            >
-              {actionLabel}
-              <ArrowUpRight className="w-3.5 h-3.5" />
-            </button>
-          )}
+            {onJumpToLesson && (
+              <button
+                type="button"
+                onClick={() => onJumpToLesson(table.moduleId, table.screenId)}
+                className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-[var(--accent-terracotta)] hover:underline cursor-pointer"
+              >
+                {actionLabel}
+                <ArrowUpRight className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
       {viewMode === 'tree' ? (
-        <div className="p-3 bg-[var(--bg-canvas)]/45">
+        <div className="p-3 bg-[var(--bg-canvas)]/45 animate-[cardReveal_150ms_ease-out]">
           <InteractiveMindMap
             mindMap={tableMindMap}
             compact
             onJumpToLesson={onJumpToLesson}
           />
         </div>
+      ) : viewMode === 'code' && table.codeExample ? (
+        <div className="p-5 bg-[var(--bg-canvas)]/45 space-y-3 animate-[cardReveal_150ms_ease-out]">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Code2 className="w-4 h-4 text-[var(--accent-terracotta)]" />
+              <span className="text-sm font-semibold text-[var(--ink-primary)]">
+                {table.codeExample.title}
+              </span>
+            </div>
+            <span className="px-2 py-0.5 rounded-md bg-[var(--bg-subtle)] border border-[var(--border-subtle)] font-mono-code text-[11px] font-semibold text-[var(--ink-secondary)]">
+              {table.codeExample.filename || table.codeExample.language}
+            </span>
+          </div>
+          {table.codeExample.caption && (
+            <p className="text-xs text-[var(--ink-secondary)] leading-relaxed">
+              <AutoKeywordText text={table.codeExample.caption} />
+            </p>
+          )}
+          <CodeBlock
+            code={table.codeExample.code}
+            language={table.codeExample.language}
+            filename={table.codeExample.filename}
+          />
+        </div>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/60">
-                {table.headers.map((h, i) => (
-                  <th key={i} className="px-4 py-2.5 text-xs font-semibold text-[var(--ink-primary)]">
-                    {h}
-                  </th>
-                ))}
+              <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/75">
+                {table.headers.map((h, i) => {
+                  const tag = colTags[i];
+                  const isTrapCol = tag === 'TRAP';
+                  return (
+                    <th
+                      key={i}
+                      className={`px-4 py-3 text-xs font-semibold text-[var(--ink-primary)] align-bottom ${
+                        isTrapCol ? 'bg-[var(--accent-rose-soft)]/35' : i === 0 ? 'bg-[var(--bg-subtle)]/45' : ''
+                      }`}
+                    >
+                      <div className="flex flex-col gap-1">
+                        <span
+                          className={`self-start font-mono-code text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded ${
+                            isTrapCol
+                              ? 'bg-[var(--accent-rose-soft)] text-[var(--accent-rose)]'
+                              : i === 0
+                                ? 'bg-[var(--accent-clay-soft)] text-[var(--accent-terracotta)]'
+                                : 'bg-[var(--bg-subtle)] text-[var(--ink-muted)]'
+                          }`}
+                        >
+                          {tag}
+                        </span>
+                        <span>{h}</span>
+                      </div>
+                    </th>
+                  );
+                })}
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border-subtle)]">
               {table.rows.map((row, ri) => (
-                <tr key={ri} className="align-top hover:bg-[var(--bg-subtle)]/40">
+                <tr key={ri} className="align-top hover:bg-[var(--bg-subtle)]/35 transition-colors">
                   {row.map((cell, ci) => {
                     const cellKey = `${ri}-${ci}`;
                     const isHidden = maskMode && ci > 0 && !revealedCells[cellKey];
+                    const isTrapCol = colTags[ci] === 'TRAP';
                     return (
                       <td
                         key={ci}
-                        className={`px-4 py-2.5 text-xs leading-relaxed ${
-                          ci === 0 ? 'font-medium text-[var(--ink-primary)]' : 'text-[var(--ink-secondary)]'
+                        className={`px-4 py-3.5 text-[12.5px] leading-relaxed ${
+                          ci === 0
+                            ? 'font-semibold text-[var(--ink-primary)] bg-[var(--bg-subtle)]/25 min-w-[165px]'
+                            : isTrapCol
+                              ? 'text-[var(--ink-secondary)] bg-[var(--accent-rose-soft)]/18'
+                              : 'text-[var(--ink-secondary)]'
                         }`}
                       >
                         {isHidden ? (
@@ -628,7 +732,7 @@ export const DecisionTableCard: React.FC<DecisionTableCardProps> = ({
           </table>
         </div>
       )}
-      {viewMode === 'table' && table.examTip && (
+      {viewMode !== 'tree' && table.examTip && (
         <div className="px-5 py-3 bg-[var(--accent-amber-soft)]/45 border-t border-[var(--accent-amber)]/20 flex items-start gap-2 text-xs text-[var(--ink-primary)] leading-relaxed">
           <Lightbulb className="w-3.5 h-3.5 text-[var(--accent-terracotta)] shrink-0 mt-0.5" />
           <div>
@@ -637,14 +741,8 @@ export const DecisionTableCard: React.FC<DecisionTableCardProps> = ({
           </div>
         </div>
       )}
-      {table.codeExample && <DecisionCodeExampleDrawer example={table.codeExample} />}
-      {viewMode === 'table' && (
-        <DecisionTableMindMapDrawer
-          table={table}
-          open={mindMapOpen}
-          onToggleOpen={() => setMindMapOpen((v) => !v)}
-          onJumpToLesson={onJumpToLesson}
-        />
+      {viewMode === 'table' && table.codeExample && (
+        <DecisionCodeExampleDrawer example={table.codeExample} />
       )}
       {table.scenarios && table.scenarios.length > 0 && (
         <DecisionScenarioPractice scenarios={table.scenarios} />

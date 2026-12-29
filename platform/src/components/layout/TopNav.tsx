@@ -1,38 +1,47 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
-  ArrowLeft,
-  BookMarked,
   CheckCircle2,
-  ChevronDown,
+  ChevronRight,
   Download,
-  GraduationCap,
-  LayoutDashboard,
+  Keyboard,
   LayoutGrid,
-  Lock,
+  Maximize2,
   Moon,
-  Network,
   RotateCcw,
   Search,
   Settings,
   Sparkles,
   Sun,
-  Table2,
-  Terminal,
   Upload,
   X,
 } from 'lucide-react';
 import type { CertificationTrack } from '../../data/tracks';
 
-export type NavTab = 'hub' | 'dashboard' | 'tables' | 'mindmaps' | 'quiz' | 'studio' | 'glossary';
+export type NavTab =
+  | 'hub'
+  | 'dashboard'
+  | 'module'
+  | 'tables'
+  | 'mindmaps'
+  | 'quiz'
+  | 'studio'
+  | 'glossary';
+
+export interface BreadcrumbItem {
+  label: string;
+  onClick?: () => void;
+}
 
 interface TopNavProps {
   activeTab: NavTab;
   activeTrack: CertificationTrack;
   tracks: CertificationTrack[];
-  onChangeTab: (tab: NavTab) => void;
+  breadcrumbs?: BreadcrumbItem[];
   onOpenHub: () => void;
-  onSelectTrack: (trackId: string) => void;
+  onOpenExamDashboard: () => void;
   onOpenSearch: () => void;
+  onOpenShortcuts: () => void;
+  onToggleZenMode: () => void;
   theme: 'editorial-light' | 'dark';
   onToggleTheme: () => void;
   autoHighlightKeywords: boolean;
@@ -43,23 +52,16 @@ interface TopNavProps {
   onResetProgress: () => void;
 }
 
-const NAV_ITEMS: { id: NavTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
-  { id: 'dashboard', label: 'Overview', icon: LayoutDashboard },
-  { id: 'tables', label: 'Decision Tables', icon: Table2 },
-  { id: 'mindmaps', label: 'Mind Maps', icon: Network },
-  { id: 'quiz', label: 'Quizzes & Mock', icon: GraduationCap },
-  { id: 'studio', label: 'Code Studio', icon: Terminal },
-  { id: 'glossary', label: 'Glossary', icon: BookMarked },
-];
-
 export const TopNav: React.FC<TopNavProps> = ({
   activeTab,
   activeTrack,
   tracks,
-  onChangeTab,
+  breadcrumbs = [],
   onOpenHub,
-  onSelectTrack,
+  onOpenExamDashboard,
   onOpenSearch,
+  onOpenShortcuts,
+  onToggleZenMode,
   theme,
   onToggleTheme,
   autoHighlightKeywords,
@@ -70,29 +72,9 @@ export const TopNav: React.FC<TopNavProps> = ({
   onResetProgress,
 }) => {
   const [showDataModal, setShowDataModal] = useState(false);
-  const [showTrackMenu, setShowTrackMenu] = useState(false);
   const [importStatus, setImportStatus] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const trackMenuRef = useRef<HTMLDivElement>(null);
   const isHubHome = activeTab === 'hub';
-
-  useEffect(() => {
-    if (!showTrackMenu) return;
-    const onDocClick = (e: MouseEvent) => {
-      if (trackMenuRef.current && !trackMenuRef.current.contains(e.target as Node)) {
-        setShowTrackMenu(false);
-      }
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setShowTrackMenu(false);
-    };
-    document.addEventListener('mousedown', onDocClick);
-    window.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onDocClick);
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [showTrackMenu]);
 
   const handleDownloadBackup = () => {
     const data = onExportJson();
@@ -119,152 +101,99 @@ export const TopNav: React.FC<TopNavProps> = ({
 
   return (
     <>
-      <header className="sticky top-0 z-40 h-14 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 backdrop-blur supports-[backdrop-filter]:bg-[var(--bg-surface)]/85">
-        <div className="max-w-[1600px] mx-auto h-full px-4 flex items-center justify-between gap-4">
-          {/* Brand + Track Switcher */}
-          <div className="flex items-center gap-2 shrink-0">
+      <header className="sticky top-0 z-30 h-14 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 backdrop-blur supports-[backdrop-filter]:bg-[var(--bg-surface)]/88 shrink-0">
+        <div className="max-w-[1440px] mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-3">
+          {/* Left: Brand + Clean 3-Level Breadcrumb Trail */}
+          <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
               onClick={onOpenHub}
-              title="Back to All Certifications Hub"
+              title="All Certifications Hub"
               className="flex items-center gap-2.5 text-left group cursor-pointer shrink-0"
             >
               <div className="w-8 h-8 rounded-lg bg-[#D97757] text-white flex items-center justify-center font-mono-code font-bold text-sm shadow-xs">
                 ✻
               </div>
-              <div className={isHubHome ? 'leading-tight' : 'hidden xl:block leading-tight'}>
-                <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--accent-terracotta)]">
-                  {isHubHome ? 'Multi-Exam Suite' : `${activeTrack.code} · Exam Prep`}
+              {isHubHome && (
+                <div className="leading-tight">
+                  <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--accent-terracotta)]">
+                    Multi-Exam Suite
+                  </div>
+                  <div className="text-[13px] font-semibold text-[var(--ink-primary)] group-hover:text-[var(--accent-terracotta)] transition-colors">
+                    Claude Cert Mastery
+                  </div>
                 </div>
-                <div className="text-[13px] font-semibold text-[var(--ink-primary)] group-hover:text-[var(--accent-terracotta)] transition-colors">
-                  Claude Cert Mastery
-                </div>
-              </div>
+              )}
             </button>
 
-            {!isHubHome && (
-              <div ref={trackMenuRef} className="relative">
+            {isHubHome ? (
+              <div className="hidden md:inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-[var(--bg-subtle)]/70 border border-[var(--border-subtle)] text-xs font-medium text-[var(--ink-secondary)]">
+                <LayoutGrid className="w-3.5 h-3.5 text-[var(--accent-terracotta)]" />
+                <span>Certification Hub</span>
+                <span className="text-[var(--ink-muted)]">·</span>
+                <span className="font-mono-code text-[11px] text-[var(--ink-primary)] font-semibold">
+                  {tracks.filter((t) => t.status === 'active').length} Active / {tracks.length} Tracks
+                </span>
+              </div>
+            ) : (
+              <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs min-w-0">
                 <button
                   type="button"
-                  onClick={() => setShowTrackMenu((v) => !v)}
-                  title="Switch certification track or return to Hub"
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/80 hover:border-[var(--border-strong)] text-xs font-semibold text-[var(--ink-primary)] transition-colors cursor-pointer"
+                  onClick={onOpenHub}
+                  className="hidden sm:inline text-[var(--ink-muted)] hover:text-[var(--ink-primary)] font-medium transition-colors cursor-pointer shrink-0"
                 >
-                  <span className="font-mono-code text-[11px] font-bold text-[var(--accent-terracotta)]">
-                    {activeTrack.code}
-                  </span>
-                  <ChevronDown className="w-3.5 h-3.5 text-[var(--ink-muted)]" />
+                  All Exams
                 </button>
-
-                {showTrackMenu && (
-                  <div className="absolute left-0 top-full mt-2 w-72 rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)] shadow-xl p-1.5 z-50 animate-[cardReveal_120ms_ease-out]">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowTrackMenu(false);
-                        onOpenHub();
-                      }}
-                      className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-left text-xs font-semibold text-[var(--accent-terracotta)] hover:bg-[var(--accent-clay-soft)]/70 transition-colors cursor-pointer"
-                    >
-                      <ArrowLeft className="w-3.5 h-3.5" />
-                      All Certifications (Hub Home)
-                    </button>
-
-                    <div className="my-1.5 border-t border-[var(--border-subtle)]" />
-                    <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[var(--ink-muted)]">
-                      Certification Tracks
-                    </div>
-
-                    {tracks.map((tr) => {
-                      const isCurrent = tr.id === activeTrack.id;
-                      const isActive = tr.status === 'active';
-                      return (
+                <ChevronRight className="w-3.5 h-3.5 text-[var(--ink-muted)] shrink-0 hidden sm:block" />
+                <button
+                  type="button"
+                  onClick={onOpenExamDashboard}
+                  className={`font-mono-code font-bold transition-colors cursor-pointer shrink-0 ${
+                    activeTab === 'dashboard'
+                      ? 'text-[var(--ink-primary)]'
+                      : 'text-[var(--accent-terracotta)] hover:underline'
+                  }`}
+                >
+                  {activeTrack.code}
+                </button>
+                {breadcrumbs.map((crumb, idx) => {
+                  const isLast = idx === breadcrumbs.length - 1;
+                  return (
+                    <React.Fragment key={`${crumb.label}-${idx}`}>
+                      <ChevronRight className="w-3.5 h-3.5 text-[var(--ink-muted)] shrink-0" />
+                      {crumb.onClick && !isLast ? (
                         <button
-                          key={tr.id}
                           type="button"
-                          onClick={() => {
-                            setShowTrackMenu(false);
-                            if (isActive) onSelectTrack(tr.id);
-                            else onOpenHub();
-                          }}
-                          className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-left transition-colors cursor-pointer ${
-                            isCurrent
-                              ? 'bg-[var(--accent-clay-soft)]/55 text-[var(--ink-primary)]'
-                              : 'hover:bg-[var(--bg-subtle)] text-[var(--ink-secondary)]'
+                          onClick={crumb.onClick}
+                          className="text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] font-medium truncate max-w-[180px] cursor-pointer"
+                        >
+                          {crumb.label}
+                        </button>
+                      ) : (
+                        <span
+                          className={`truncate ${
+                            isLast
+                              ? 'font-semibold text-[var(--ink-primary)] max-w-[260px] sm:max-w-[420px]'
+                              : 'text-[var(--ink-secondary)] max-w-[180px]'
                           }`}
                         >
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-1.5">
-                              <span className="font-mono-code text-[10.5px] font-bold text-[var(--accent-terracotta)]">
-                                {tr.code}
-                              </span>
-                              <span className="text-xs font-semibold text-[var(--ink-primary)] truncate">
-                                {tr.shortName}
-                              </span>
-                            </div>
-                          </div>
-                          {isActive ? (
-                            <span className="px-1.5 py-0.5 rounded-full bg-[var(--accent-sage-soft)] text-[var(--accent-sage)] text-[9.5px] font-bold uppercase shrink-0">
-                              {isCurrent ? 'Open' : 'Active'}
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-[var(--bg-subtle)] text-[var(--ink-muted)] text-[9.5px] font-semibold shrink-0">
-                              <Lock className="w-2.5 h-2.5" />
-                              Soon
-                            </span>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
+                          {crumb.label}
+                        </span>
+                      )}
+                    </React.Fragment>
+                  );
+                })}
+              </nav>
             )}
           </div>
 
-          {/* Primary Navigation (Exam Workspace Tabs OR Hub Indicator) */}
-          {isHubHome ? (
-            <div className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--bg-subtle)]/70 border border-[var(--border-subtle)] text-xs font-medium text-[var(--ink-secondary)]">
-              <LayoutGrid className="w-3.5 h-3.5 text-[var(--accent-terracotta)]" />
-              <span>Certification Hub</span>
-              <span className="text-[var(--ink-muted)]">·</span>
-              <span className="font-mono-code text-[11px] text-[var(--ink-primary)] font-semibold">
-                {tracks.filter((t) => t.status === 'active').length} Active / {tracks.length} Tracks
-              </span>
-            </div>
-          ) : (
-            <nav className="flex items-center gap-0.5 p-1 rounded-xl bg-[var(--bg-subtle)]/65 border border-[var(--border-subtle)]/80 min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-              {NAV_ITEMS.map((item) => {
-                const Icon = item.icon;
-                const isActive = activeTab === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => onChangeTab(item.id)}
-                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer whitespace-nowrap ${
-                      isActive
-                        ? item.id === 'studio'
-                          ? 'bg-[#18181B] text-[#F29D80] shadow-xs font-semibold'
-                          : 'bg-[var(--bg-surface)] text-[var(--accent-terracotta)] font-semibold shadow-xs ring-1 ring-[var(--border-subtle)]'
-                        : 'text-[var(--ink-secondary)] hover:bg-[var(--bg-surface)]/70 hover:text-[var(--ink-primary)]'
-                    }`}
-                  >
-                    <Icon className="w-3.5 h-3.5 shrink-0" />
-                    <span>{item.label}</span>
-                  </button>
-                );
-              })}
-            </nav>
-          )}
-
-          {/* Right Utilities */}
+          {/* Right Utilities — Always Clean, Never Clipped */}
           <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={onToggleAutoHighlightKeywords}
               aria-pressed={autoHighlightKeywords}
-              title="Auto-highlight technical exam keywords across decision tables, mind maps, quizzes, and glossary"
+              title="Auto-highlight technical exam keywords across tables, card trees, quizzes, and glossary"
               className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-all cursor-pointer whitespace-nowrap ${
                 autoHighlightKeywords
                   ? 'border-[var(--accent-terracotta)]/50 bg-[var(--accent-amber-soft)] text-[var(--accent-amber)] shadow-xs font-semibold'
@@ -272,8 +201,8 @@ export const TopNav: React.FC<TopNavProps> = ({
               }`}
             >
               <Sparkles className={`w-3.5 h-3.5 shrink-0 ${autoHighlightKeywords ? 'text-[var(--accent-terracotta)]' : ''}`} />
-              <span className="hidden sm:inline">
-                {autoHighlightKeywords ? 'Keywords ON' : 'Highlight Keywords'}
+              <span className="hidden md:inline">
+                {autoHighlightKeywords ? 'Keywords ON' : 'Keywords'}
               </span>
             </button>
 
@@ -281,11 +210,11 @@ export const TopNav: React.FC<TopNavProps> = ({
               type="button"
               onClick={onOpenSearch}
               title="Search everything (Ctrl+K)"
-              className="hidden lg:inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/70 text-xs text-[var(--ink-muted)] hover:text-[var(--ink-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
+              className="hidden sm:inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/70 text-xs text-[var(--ink-muted)] hover:text-[var(--ink-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
             >
               <Search className="w-3.5 h-3.5" />
-              <span className="hidden 2xl:inline">Search tables, maps, quizzes, labs…</span>
-              <span className="2xl:hidden">Search</span>
+              <span className="hidden lg:inline">Search tables, trees, quizzes…</span>
+              <span className="lg:hidden">Search</span>
               <kbd className="px-1.5 py-0.5 text-[10px] font-mono-code rounded bg-[var(--bg-surface)] border border-[var(--border-subtle)]">
                 Ctrl K
               </kbd>
@@ -294,7 +223,7 @@ export const TopNav: React.FC<TopNavProps> = ({
             <button
               type="button"
               onClick={onOpenSearch}
-              className="lg:hidden p-2 rounded-lg text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] cursor-pointer"
+              className="sm:hidden p-2 rounded-lg text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] cursor-pointer"
               aria-label="Search"
             >
               <Search className="w-4 h-4" />
@@ -302,11 +231,33 @@ export const TopNav: React.FC<TopNavProps> = ({
 
             <div
               className="hidden xl:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-[11px] font-medium text-[var(--ink-secondary)]"
-              title="Overall decision table, quiz, and hands-on lab readiness"
+              title="Overall active track readiness"
             >
               <CheckCircle2 className="w-3.5 h-3.5 text-[var(--accent-sage)]" />
               <span>{overallCompletionPct}% Ready</span>
             </div>
+
+            <button
+              type="button"
+              onClick={onOpenShortcuts}
+              title="Keyboard Shortcuts (?)"
+              aria-label="Keyboard Shortcuts"
+              className="hidden sm:inline-flex p-2 rounded-lg text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)] transition-colors cursor-pointer"
+            >
+              <Keyboard className="w-4 h-4" />
+            </button>
+
+            {!isHubHome && (
+              <button
+                type="button"
+                onClick={onToggleZenMode}
+                title="Zen Focus Mode — hide top bar (Z)"
+                aria-label="Toggle Zen Mode"
+                className="hidden sm:inline-flex p-2 rounded-lg text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--accent-terracotta)] transition-colors cursor-pointer"
+              >
+                <Maximize2 className="w-4 h-4" />
+              </button>
+            )}
 
             <button
               type="button"
@@ -344,7 +295,7 @@ export const TopNav: React.FC<TopNavProps> = ({
               </button>
             </div>
             <p className="text-sm text-[var(--ink-secondary)] mb-5 leading-relaxed">
-              Your Decision Table flashcard mastery, quiz &amp; mock exam scores, and Code Studio lab progress are saved locally in your browser. Export a JSON snapshot anytime to back up or transfer devices.
+              Your Decision Table mastery, quiz &amp; mock exam scores, and Code Studio lab progress are saved locally in your browser. Export a JSON snapshot anytime to back up or transfer devices.
             </p>
             <div className="space-y-3">
               <button
@@ -382,15 +333,15 @@ export const TopNav: React.FC<TopNavProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    if (window.confirm('Reset all Decision Table mastery, quiz history, and lab overrides?')) {
+                    if (window.confirm('Reset all mastery, quiz scores, and studio lab progress?')) {
                       onResetProgress();
                       setShowDataModal(false);
                     }
                   }}
-                  className="w-full flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-medium text-[var(--accent-rose)] hover:bg-[var(--accent-rose-soft)] transition-colors cursor-pointer"
+                  className="w-full flex items-center justify-center gap-2 px-4 py-2 rounded-xl border border-[var(--accent-rose)]/30 bg-[var(--accent-rose-soft)]/50 hover:bg-[var(--accent-rose-soft)] text-[var(--accent-rose)] text-xs font-semibold transition-colors cursor-pointer"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
-                  Reset All Local Progress
+                  Reset All Saved Progress
                 </button>
               </div>
             </div>

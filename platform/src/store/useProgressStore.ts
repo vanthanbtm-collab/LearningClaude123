@@ -13,6 +13,22 @@ const DEFAULT_DECISION_STUDY: DecisionStudyProgress = {
   matchWinsCount: 0,
 };
 
+/**
+ * Returns progress isolated for a specific certification track.
+ * For `ccdv-f`, seamlessly reads top-level progress for 100% backward compatibility.
+ * For future tracks (`cca`, `ccf`, `ccp`), reads/defaults from `progressByTrack[trackId]`.
+ */
+export function getTrackScopedProgress(state: UserProgressState, trackId: string): UserProgressState {
+  if (trackId === 'ccdv-f') return state;
+  const snap = state.progressByTrack?.[trackId];
+  return {
+    ...state,
+    quizzes: snap?.quizzes ?? { byQuestionId: {}, moduleBestScore: {}, mockExams: [] },
+    labs: snap?.labs ?? { completedLabIds: [], fileOverridesByLabId: {}, lastModeByLabId: {} },
+    decisionStudy: snap?.decisionStudy ?? DEFAULT_DECISION_STUDY,
+  };
+}
+
 const DEFAULT_STATE: UserProgressState = {
   version: 1,
   theme: 'editorial-light',

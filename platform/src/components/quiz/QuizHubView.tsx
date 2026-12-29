@@ -40,12 +40,14 @@ import {
 } from '../../data/c1098-blueprint';
 import { QuestionCard } from './QuestionCard';
 import { TrapAndFlashDrills } from './TrapAndFlashDrills';
+import { CelebrationBurst } from '../shared/CelebrationBurst';
 
 interface QuizHubViewProps {
   modules: CourseModule[];
   questions: QuizQuestion[];
   progress: UserProgressState;
   initialModuleFilter?: string;
+  initialDomainFilter?: 'all' | CcdvfDomainId;
   autoStartMock?: boolean;
   autoStartDiagnosticModule?: string | null;
   onRecordAnswer: (questionId: string, isCorrect: boolean) => void;
@@ -73,6 +75,7 @@ export const QuizHubView: React.FC<QuizHubViewProps> = ({
   questions,
   progress,
   initialModuleFilter = 'all',
+  initialDomainFilter = 'all',
   autoStartMock = false,
   autoStartDiagnosticModule = null,
   onRecordAnswer,
@@ -86,7 +89,12 @@ export const QuizHubView: React.FC<QuizHubViewProps> = ({
     autoStartDiagnosticModule ? 'diagnostic' : autoStartMock ? 'mock-exam' : 'browse'
   );
   const [moduleFilter, setModuleFilter] = useState<string>(initialModuleFilter);
-  const [domainFilter, setDomainFilter] = useState<'all' | CcdvfDomainId>('all');
+  const [domainFilter, setDomainFilter] = useState<'all' | CcdvfDomainId>(initialDomainFilter);
+
+  useEffect(() => {
+    setDomainFilter(initialDomainFilter);
+    setFocusIdx(0);
+  }, [initialDomainFilter]);
   const [clusterFilter, setClusterFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [difficultyFilter, setDifficultyFilter] = useState<'all' | QuizQuestion['difficulty']>('all');
@@ -94,6 +102,7 @@ export const QuizHubView: React.FC<QuizHubViewProps> = ({
   const [onlyC1098, setOnlyC1098] = useState(false);
   const [browseLayout, setBrowseLayout] = useState<'focus' | 'list'>('focus');
   const [focusIdx, setFocusIdx] = useState(0);
+  const [showFilters, setShowFilters] = useState(false);
 
   // Timed Mock / Module Exam state (with preserved selections + ref-safe timer grading)
   const [examQuestions, setExamQuestions] = useState<QuizQuestion[]>([]);
@@ -349,48 +358,52 @@ export const QuizHubView: React.FC<QuizHubViewProps> = ({
     return buildDiagnosticStudyPlan(diagQuestions, diagResults, diagModule);
   }, [diagFinished, diagModule, diagQuestions, diagResults]);
 
+  const activeFilterCount =
+    (moduleFilter !== 'all' ? 1 : 0) +
+    (domainFilter !== 'all' ? 1 : 0) +
+    (clusterFilter !== 'all' ? 1 : 0) +
+    (statusFilter !== 'all' ? 1 : 0) +
+    (difficultyFilter !== 'all' ? 1 : 0) +
+    (onlyNative ? 1 : 0) +
+    (onlyC1098 ? 1 : 0);
+
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8">
-      {/* Editorial Dot-Grid Header Banner */}
-      <div className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] bg-dot-grid p-5 sm:p-7 mb-6 shadow-xs">
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-          <div className="space-y-1.5">
-            <div className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-[var(--accent-clay-soft)] text-[var(--accent-terracotta)] text-[11px] font-semibold">
-              <GraduationCap className="w-3.5 h-3.5" />
-              CCDV-F Active Practice · {masteredCount}/{questions.length} Mastered ({Math.round((masteredCount / Math.max(1, questions.length)) * 100)}%)
-            </div>
-            <h1 className="font-serif-display text-3xl sm:text-4xl text-[var(--ink-primary)]">
-              Quizzes &amp; Active Practice
-            </h1>
-            <p className="text-sm text-[var(--ink-secondary)] max-w-2xl leading-relaxed">
-              {questions.length} graded items across 5 modules &amp; 8 official CCDV-F domains — plus {C1098_TRAP_DRILLS.length} trap drills, {C1098_FLASHCARDS.length} flashcards, and the 53-question timed Mock Exam.
-            </p>
-          </div>
+    <div className="max-w-5xl mx-auto px-4 sm:px-6 py-5">
+      {/* Compact Single-Row Workspace Header */}
+      <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3 mb-4 flex flex-wrap items-center justify-between gap-3 shadow-xs">
+        <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+          <h1 className="font-serif-display text-2xl text-[var(--ink-primary)] leading-none">
+            Quizzes &amp; Practice
+          </h1>
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[var(--accent-clay-soft)] text-[var(--accent-terracotta)] text-[11px] font-semibold">
+            <GraduationCap className="w-3.5 h-3.5" />
+            {masteredCount}/{questions.length} Mastered ({Math.round((masteredCount / Math.max(1, questions.length)) * 100)}%)
+          </span>
+        </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0 self-start">
-            <button
-              type="button"
-              onClick={startSmartSprint}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-[var(--accent-terracotta)]/40 bg-[var(--bg-surface)] hover:bg-[var(--accent-terracotta)] hover:text-white text-[var(--accent-terracotta)] text-xs font-semibold shadow-xs transition-colors cursor-pointer"
-            >
-              <Zap className="w-3.5 h-3.5" />
-              Quick 10-Q Sprint
-            </button>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={startSmartSprint}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[var(--accent-terracotta)]/40 bg-[var(--bg-canvas)] hover:bg-[var(--accent-terracotta)] hover:text-white text-[var(--accent-terracotta)] text-xs font-semibold transition-colors cursor-pointer"
+          >
+            <Zap className="w-3.5 h-3.5" />
+            10-Q Sprint
+          </button>
 
-            <button
-              type="button"
-              onClick={startCcdvfBlueprintMock}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[var(--accent-terracotta)] hover:bg-[var(--accent-terracotta-hover)] text-white text-xs font-semibold shadow-sm transition-colors cursor-pointer"
-            >
-              <Award className="w-4 h-4" />
-              CCDV-F Mock (53 Q)
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={startCcdvfBlueprintMock}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[var(--accent-terracotta)] hover:bg-[var(--accent-terracotta-hover)] text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+          >
+            <Award className="w-3.5 h-3.5" />
+            CCDV-F Mock (53 Q)
+          </button>
         </div>
       </div>
 
       {/* Segmented Mode Bar */}
-      <div className="flex flex-wrap gap-1.5 p-1.5 mb-6 rounded-2xl bg-[var(--bg-subtle)]/75 border border-[var(--border-subtle)]">
+      <div className="flex flex-wrap gap-1.5 p-1 mb-4 rounded-2xl bg-[var(--bg-subtle)]/75 border border-[var(--border-subtle)]">
         <button
           type="button"
           onClick={() => {
@@ -489,9 +502,76 @@ export const QuizHubView: React.FC<QuizHubViewProps> = ({
       {/* MODE 1: Section Practice (Focus Drill OR List View) */}
       {mode === 'browse' && (
         <div>
-          <div className="space-y-3 mb-5 p-3.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+          <div className="space-y-3 mb-4 p-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowFilters((v) => !v)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors cursor-pointer ${
+                    showFilters || activeFilterCount > 0
+                      ? 'border-[var(--accent-terracotta)]/50 bg-[var(--accent-clay-soft)]/50 text-[var(--accent-terracotta)]'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+                  }`}
+                >
+                  <Filter className="w-3.5 h-3.5" />
+                  Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
+                </button>
+                <span className="text-xs text-[var(--ink-muted)]">
+                  Showing <strong className="text-[var(--ink-primary)]">{browsedQuestions.length}</strong> question{browsedQuestions.length === 1 ? '' : 's'}
+                </span>
+                {activeFilterCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setModuleFilter('all');
+                      setDomainFilter('all');
+                      setClusterFilter('all');
+                      setStatusFilter('all');
+                      setDifficultyFilter('all');
+                      setOnlyNative(false);
+                      setOnlyC1098(false);
+                      setFocusIdx(0);
+                    }}
+                    className="text-[11px] font-semibold text-[var(--accent-terracotta)] hover:underline cursor-pointer"
+                  >
+                    Reset
+                  </button>
+                )}
+              </div>
+
+              {/* Focus Drill vs List View toggle */}
+              <div className="inline-flex rounded-xl p-0.5 bg-[var(--bg-subtle)] border border-[var(--border-subtle)]">
+                <button
+                  type="button"
+                  onClick={() => setBrowseLayout('focus')}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium cursor-pointer transition-colors ${
+                    browseLayout === 'focus'
+                      ? 'bg-[var(--bg-surface)] text-[var(--ink-primary)] shadow-xs font-semibold'
+                      : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
+                  }`}
+                >
+                  <Layers className="w-3.5 h-3.5" />
+                  Focus Drill
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBrowseLayout('list')}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium cursor-pointer transition-colors ${
+                    browseLayout === 'list'
+                      ? 'bg-[var(--bg-surface)] text-[var(--ink-primary)] shadow-xs font-semibold'
+                      : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
+                  }`}
+                >
+                  <List className="w-3.5 h-3.5" />
+                  List
+                </button>
+              </div>
+            </div>
+
+            {showFilters && (
+            <div className="pt-2.5 border-t border-[var(--border-subtle)] space-y-2.5 animate-[cardReveal_140ms_ease-out]">
             <div className="flex flex-wrap items-center gap-2">
-              <Filter className="w-4 h-4 text-[var(--ink-muted)] shrink-0" />
               <select
                 value={moduleFilter}
                 onChange={(e) => {
@@ -570,65 +650,34 @@ export const QuizHubView: React.FC<QuizHubViewProps> = ({
               </select>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--border-subtle)]">
-              <div className="flex items-center gap-3">
-                <span className="text-xs text-[var(--ink-muted)]">
-                  Showing <strong className="text-[var(--ink-primary)]">{browsedQuestions.length}</strong> question{browsedQuestions.length === 1 ? '' : 's'}
-                </span>
-                <label className="inline-flex items-center gap-1.5 text-xs text-[var(--ink-secondary)] cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={onlyNative}
-                    onChange={(e) => {
-                      setOnlyNative(e.target.checked);
-                      setFocusIdx(0);
-                    }}
-                    className="accent-[var(--accent-terracotta)]"
-                  />
-                  Official Checkpoints Only
-                </label>
-                <label className="inline-flex items-center gap-1.5 text-xs text-[var(--accent-sky)] font-medium cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={onlyC1098}
-                    onChange={(e) => {
-                      setOnlyC1098(e.target.checked);
-                      setFocusIdx(0);
-                    }}
-                    className="accent-[var(--accent-sky)]"
-                  />
-                  C1098 Exam-Prep Only (41)
-                </label>
-              </div>
-
-              {/* Focus Drill vs List View toggle */}
-              <div className="inline-flex rounded-xl p-0.5 bg-[var(--bg-subtle)] border border-[var(--border-subtle)]">
-                <button
-                  type="button"
-                  onClick={() => setBrowseLayout('focus')}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium cursor-pointer transition-colors ${
-                    browseLayout === 'focus'
-                      ? 'bg-[var(--bg-surface)] text-[var(--ink-primary)] shadow-xs font-semibold'
-                      : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
-                  }`}
-                >
-                  <Layers className="w-3.5 h-3.5" />
-                  Focus Drill
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setBrowseLayout('list')}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium cursor-pointer transition-colors ${
-                    browseLayout === 'list'
-                      ? 'bg-[var(--bg-surface)] text-[var(--ink-primary)] shadow-xs font-semibold'
-                      : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
-                  }`}
-                >
-                  <List className="w-3.5 h-3.5" />
-                  List View
-                </button>
-              </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <label className="inline-flex items-center gap-1.5 text-xs text-[var(--ink-secondary)] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={onlyNative}
+                  onChange={(e) => {
+                    setOnlyNative(e.target.checked);
+                    setFocusIdx(0);
+                  }}
+                  className="accent-[var(--accent-terracotta)]"
+                />
+                Official Checkpoints Only
+              </label>
+              <label className="inline-flex items-center gap-1.5 text-xs text-[var(--accent-sky)] font-medium cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={onlyC1098}
+                  onChange={(e) => {
+                    setOnlyC1098(e.target.checked);
+                    setFocusIdx(0);
+                  }}
+                  className="accent-[var(--accent-sky)]"
+                />
+                C1098 Exam-Prep Only (41)
+              </label>
             </div>
+            </div>
+            )}
           </div>
 
           {browsedQuestions.length === 0 ? (
@@ -1336,7 +1385,8 @@ export const QuizHubView: React.FC<QuizHubViewProps> = ({
             const isCcdvf = !examTargetModule && examVariant === 'ccdvf-53';
             const passed = isCcdvf ? scaled >= CCDVF_EXAM_SPEC.scaledPassMark : pct >= 80;
             return (
-              <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6">
+              <div className="relative overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6">
+                <CelebrationBurst active={passed} />
                 <div className="flex flex-wrap items-center justify-between gap-4 mb-5">
                   <div>
                     <div

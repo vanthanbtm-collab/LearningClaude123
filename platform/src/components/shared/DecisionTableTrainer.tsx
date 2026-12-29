@@ -583,8 +583,9 @@ export const DecisionTableTrainer: React.FC<DecisionTableTrainerProps> = ({
             </div>
 
             <div
+              key={`${currentTableCard.id}-${fcFlipped ? 'back' : 'front'}`}
               onClick={() => !fcFlipped && setFcFlipped(true)}
-              className={`card-tree-node min-h-[260px] rounded-2xl border p-5 sm:p-6 flex flex-col justify-between gap-4 transition-all ${
+              className={`card-tree-node animate-[cardFlipIn_240ms_ease-out] min-h-[260px] rounded-2xl border p-5 sm:p-6 flex flex-col justify-between gap-4 transition-all ${
                 fcFlipped
                   ? 'border-[var(--accent-sage)]/45 bg-[var(--bg-canvas)]'
                   : 'border-[var(--border-strong)] bg-dot-grid hover:border-[var(--accent-terracotta)]/65 cursor-pointer'
@@ -846,8 +847,9 @@ export const DecisionTableTrainer: React.FC<DecisionTableTrainerProps> = ({
 
             {/* Front / Back Stage */}
             <div
+              key={`${currentRowCard.id}-${fcFlipped ? 'back' : 'front'}`}
               onClick={() => !fcFlipped && setFcFlipped(true)}
-              className={`card-tree-node min-h-[240px] rounded-2xl border p-5 sm:p-6 flex flex-col justify-between gap-4 transition-all ${
+              className={`card-tree-node animate-[cardFlipIn_240ms_ease-out] min-h-[240px] rounded-2xl border p-5 sm:p-6 flex flex-col justify-between gap-4 transition-all ${
                 fcFlipped
                   ? 'border-[var(--accent-sage)]/45 bg-[var(--bg-canvas)]'
                   : 'border-[var(--border-strong)] bg-dot-grid hover:border-[var(--accent-terracotta)]/65 cursor-pointer'

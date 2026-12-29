@@ -1,15 +1,19 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  ArrowLeft,
+  ArrowRight,
   ArrowUpRight,
-  ChevronDown,
-  ChevronRight,
+  CheckCircle2,
   Gamepad2,
   GraduationCap,
   Layers,
+  LayoutList,
   Lightbulb,
+  Maximize2,
   Network,
   Search,
   Table2,
+  X,
 } from 'lucide-react';
 import type { CourseModule, GlossaryEntry, ReferenceTableEntry } from '../../types/curriculum';
 import type { DecisionStudyProgress } from '../../types/progress';
@@ -39,20 +43,21 @@ interface ReferenceLibraryViewProps {
   initialModuleFilter?: string;
   initialTableStudyMode?: 'browse' | 'flashcards' | 'quiz' | 'match';
   targetTableId?: string | null;
+  activeMindMapId?: string | null;
   navigationTick?: number;
+  onSelectActiveTable?: (moduleId: string, tableId: string) => void;
+  onSelectActiveMindMap?: (mindMapId: string, kind: 'section' | 'poster') => void;
   onMarkDecisionCard: (cardId: string, status: 'mastered' | 'review') => void;
   onRecordDecisionDrill: (drillId: string, isCorrect: boolean, currentStreak: number) => void;
   onRecordDecisionMatchWin: (tableId: string, elapsedMs: number) => void;
   onJumpToTable: (moduleId: string, screenId: string) => void;
 }
 
-const MODULE_META = [
-  { id: 'm1', label: 'M1', name: 'MSO Foundations' },
-  { id: 'm2', label: 'M2', name: 'Prompting & Agents' },
-  { id: 'm3', label: 'M3', name: 'Claude Code & MCP' },
-  { id: 'm4', label: 'M4', name: 'Evals & Security' },
-  { id: 'm5', label: 'M5', name: 'Accelerators & IP' },
-] as const;
+function isTypingTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
+}
 
 export const ReferenceLibraryView: React.FC<ReferenceLibraryViewProps> = ({
   activeSection,
@@ -64,13 +69,18 @@ export const ReferenceLibraryView: React.FC<ReferenceLibraryViewProps> = ({
   initialModuleFilter = 'all',
   initialTableStudyMode = 'browse',
   targetTableId = null,
+  activeMindMapId = null,
   navigationTick = 0,
+  onSelectActiveTable,
+  onSelectActiveMindMap,
   onMarkDecisionCard,
   onRecordDecisionDrill,
   onRecordDecisionMatchWin,
   onJumpToTable,
 }) => {
-  const [mindMapSubTab, setMindMapSubTab] = useState<'sections' | 'posters' | 'all'>('sections');
+  const [mindMapSubTab, setMindMapSubTab] = useState<'sections' | 'posters'>('sections');
+  const [mindMapDensity, setMindMapDensity] = useState<'focus' | 'all'>('focus');
+  const [browseDensity, setBrowseDensity] = useState<'focus' | 'all'>('focus');
   const [tableStudyMode, setTableStudyMode] = useState<'browse' | 'flashcards' | 'quiz' | 'match'>(
     initialTableStudyMode
   );
@@ -78,7 +88,9 @@ export const ReferenceLibraryView: React.FC<ReferenceLibraryViewProps> = ({
   const [query, setQuery] = useState(initialSearch);
   const [moduleFilter, setModuleFilter] = useState<string>(initialModuleFilter);
   const [topicFilter, setTopicFilter] = useState<string>('all');
-  const [quickJumpOpen, setQuickJumpOpen] = useState<boolean>(false);
+  const [glossaryLetter, setGlossaryLetter] = useState<string>('ALL');
+
+  const cardStatusById = decisionStudy?.cardStatusById ?? {};
 
   useEffect(() => {
     setModuleFilter(initialModuleFilter);
@@ -87,22 +99,15 @@ export const ReferenceLibraryView: React.FC<ReferenceLibraryViewProps> = ({
     if (activeSection === 'tables') {
       setTableStudyMode(initialTableStudyMode);
     }
+    if (activeSection === 'mindmaps' && activeMindMapId?.startsWith('poster-')) {
+      setMindMapSubTab('posters');
+    } else if (activeSection === 'mindmaps' && activeMindMapId) {
+      setMindMapSubTab('sections');
+    }
     if (initialSearch) {
       setQuery(initialSearch);
     }
-  }, [activeSection, initialModuleFilter, initialTableStudyMode, initialSearch, navigationTick]);
-
-  // Smooth scroll directly to a targeted Decision Table when routed from Quiz / Lab / Glossary / Search
-  useEffect(() => {
-    if (activeSection !== 'tables' || tableStudyMode !== 'browse' || !targetTableId) return;
-    const timer = setTimeout(() => {
-      const el = document.getElementById(`tbl-${targetTableId}`);
-      if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }
-    }, 60);
-    return () => clearTimeout(timer);
-  }, [activeSection, tableStudyMode, targetTableId, navigationTick]);
+  }, [activeSection, initialModuleFilter, initialTableStudyMode, initialSearch, activeMindMapId, navigationTick]);
 
   const allSectionMindMaps = useMemo(
     () => buildSectionMindMaps(modules, tables),
@@ -126,7 +131,7 @@ export const ReferenceLibraryView: React.FC<ReferenceLibraryViewProps> = ({
     });
   }, [allSectionMindMaps, query, moduleFilter]);
 
-  const filteredMindMaps = useMemo(() => {
+  const filteredPosters = useMemo(() => {
     const q = query.trim().toLowerCase();
     return CHAPTER_MINDMAPS.filter((mm) => {
       if (moduleFilter !== 'all' && mm.moduleId !== moduleFilter) return false;
@@ -134,38 +139,6 @@ export const ReferenceLibraryView: React.FC<ReferenceLibraryViewProps> = ({
       return `${mm.title} ${mm.subtitle} ${mm.keyBranches.join(' ')}`.toLowerCase().includes(q);
     });
   }, [query, moduleFilter]);
-
-  const filteredGlossary = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return glossary.filter((item) => {
-      if (moduleFilter !== 'all' && item.moduleId !== moduleFilter) return false;
-      if (!q) return true;
-      return item.term.toLowerCase().includes(q) || item.definition.toLowerCase().includes(q);
-    });
-  }, [glossary, query, moduleFilter]);
-
-  const totalScenarioCount = useMemo(
-    () => tables.reduce((sum, t) => sum + (t.scenarios?.length ?? 0), 0),
-    [tables]
-  );
-
-  const moduleCoverageStats = useMemo(
-    () =>
-      MODULE_META.map((mod) => {
-        const modTables = tables.filter((t) => t.moduleId === mod.id);
-        const modScenarios = modTables.reduce((sum, t) => sum + (t.scenarios?.length ?? 0), 0);
-        const modMastered = modTables.filter(
-          (t) => decisionStudy?.cardStatusById[`tblfc-${t.id}`] === 'mastered'
-        ).length;
-        return {
-          ...mod,
-          total: modTables.length,
-          mastered: modMastered,
-          scenarios: modScenarios,
-        };
-      }),
-    [tables, decisionStudy]
-  );
 
   const availableTopics = useMemo(() => {
     const set = new Set<string>();
@@ -184,22 +157,87 @@ export const ReferenceLibraryView: React.FC<ReferenceLibraryViewProps> = ({
       if (moduleFilter !== 'all' && tbl.moduleId !== moduleFilter) return false;
       if (effectiveTopicFilter !== 'all' && tbl.topicCluster !== effectiveTopicFilter) return false;
       if (!q) return true;
-      const scenarioText = (tbl.scenarios ?? [])
-        .map((sc) => `${sc.title} ${sc.situation} ${sc.question} ${sc.decision}`)
-        .join(' ');
-      const codeText = tbl.codeExample
-        ? `${tbl.codeExample.title} ${tbl.codeExample.filename ?? ''} ${tbl.codeExample.caption ?? ''}`
-        : '';
-      const hay = `${tbl.title} ${tbl.screenTitle} ${tbl.topicCluster} ${tbl.examTip ?? ''} ${scenarioText} ${codeText} ${tbl.headers.join(' ')} ${tbl.rows.flat().join(' ')}`.toLowerCase();
+      const hay = `${tbl.title} ${tbl.topicCluster} ${tbl.moduleTitle} ${tbl.examTip ?? ''} ${tbl.headers.join(' ')} ${tbl.rows.flat().join(' ')}`.toLowerCase();
       return hay.includes(q);
     });
-  }, [tables, query, moduleFilter, effectiveTopicFilter]);
+  }, [tables, moduleFilter, effectiveTopicFilter, query]);
 
-  const handleSelectModule = (modId: string) => {
-    setModuleFilter(modId);
-    setTopicFilter('all');
-    setFocusedTable(null);
-  };
+  // Active focused Decision Table in Master-Detail mode
+  const activeTableIndex = useMemo(() => {
+    if (filteredTables.length === 0) return -1;
+    if (targetTableId) {
+      const idx = filteredTables.findIndex((t) => t.id === targetTableId);
+      if (idx !== -1) return idx;
+    }
+    return 0;
+  }, [filteredTables, targetTableId]);
+
+  const activeSingleTable = activeTableIndex >= 0 ? filteredTables[activeTableIndex] : null;
+
+  // Active focused Mind Map in Master-Detail mode
+  const activeSectionIdx = useMemo(() => {
+    if (filteredSectionMindMaps.length === 0) return -1;
+    if (activeMindMapId && !activeMindMapId.startsWith('poster-')) {
+      const idx = filteredSectionMindMaps.findIndex((m) => m.id === activeMindMapId);
+      if (idx !== -1) return idx;
+    }
+    return 0;
+  }, [filteredSectionMindMaps, activeMindMapId]);
+
+  const activeSingleSectionMap =
+    activeSectionIdx >= 0 ? filteredSectionMindMaps[activeSectionIdx] : null;
+
+  const activePosterIdx = useMemo(() => {
+    if (filteredPosters.length === 0) return -1;
+    if (activeMindMapId?.startsWith('poster-')) {
+      const modId = activeMindMapId.replace(/^poster-/, '');
+      const idx = filteredPosters.findIndex((p) => p.moduleId === modId);
+      if (idx !== -1) return idx;
+    }
+    return 0;
+  }, [filteredPosters, activeMindMapId]);
+
+  const activeSinglePoster = activePosterIdx >= 0 ? filteredPosters[activePosterIdx] : null;
+
+  // Keyboard ArrowLeft / ArrowRight navigation in Focused Single-Item Stage
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (isTypingTarget(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (activeSection === 'tables' && tableStudyMode === 'browse' && browseDensity === 'focus') {
+        if (e.key === 'ArrowRight' && activeTableIndex >= 0 && activeTableIndex < filteredTables.length - 1) {
+          const next = filteredTables[activeTableIndex + 1];
+          onSelectActiveTable?.(next.moduleId, next.id);
+        } else if (e.key === 'ArrowLeft' && activeTableIndex > 0) {
+          const prev = filteredTables[activeTableIndex - 1];
+          onSelectActiveTable?.(prev.moduleId, prev.id);
+        }
+      } else if (activeSection === 'mindmaps' && mindMapDensity === 'focus' && mindMapSubTab === 'sections') {
+        if (
+          e.key === 'ArrowRight' &&
+          activeSectionIdx >= 0 &&
+          activeSectionIdx < filteredSectionMindMaps.length - 1
+        ) {
+          onSelectActiveMindMap?.(filteredSectionMindMaps[activeSectionIdx + 1].id, 'section');
+        } else if (e.key === 'ArrowLeft' && activeSectionIdx > 0) {
+          onSelectActiveMindMap?.(filteredSectionMindMaps[activeSectionIdx - 1].id, 'section');
+        }
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [
+    activeSection,
+    tableStudyMode,
+    browseDensity,
+    activeTableIndex,
+    filteredTables,
+    onSelectActiveTable,
+    mindMapDensity,
+    mindMapSubTab,
+    activeSectionIdx,
+    filteredSectionMindMaps,
+    onSelectActiveMindMap,
+  ]);
 
   const filteredFlashcardCount = useMemo(
     () => buildDecisionFlashcards(filteredTables).length,
@@ -218,131 +256,158 @@ export const ReferenceLibraryView: React.FC<ReferenceLibraryViewProps> = ({
     [filteredTables]
   );
 
-  const sectionHeader =
-    activeSection === 'tables'
-      ? {
-          title: 'Decision Tables & Active-Recall Studio',
-          subtitle: `All ${tables.length} distilled engineering decision matrices with copyable code examples, visual table mind maps, Whole-Table & Row flashcards, and ${totalScenarioCount} real-world exam scenarios.`,
-        }
-      : activeSection === 'mindmaps'
-        ? {
-            title: 'Detailed Section & Module Mind Maps',
-            subtitle: `Explore all ${allSectionMindMaps.length} deep section mind maps (decision matrices, exam rules, traps & labs) plus ${CHAPTER_MINDMAPS.length} module overview posters — exportable to Markdown or SVG.`,
-          }
-        : {
-            title: 'Master Engineering Glossary',
-            subtitle: `All ${glossary.length} core CCDV-F certification concepts explained in plain English and linked straight to their Decision Tables.`,
-          };
+  // Glossary filtering + A-Z letters
+  const glossaryLetters = useMemo(() => {
+    const set = new Set<string>();
+    for (const item of glossary) {
+      if (moduleFilter !== 'all' && item.moduleId !== moduleFilter) continue;
+      const first = item.term.trim().charAt(0).toUpperCase();
+      if (/[A-Z]/.test(first)) set.add(first);
+    }
+    return Array.from(set).sort();
+  }, [glossary, moduleFilter]);
 
-  return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8">
-      {/* Editorial Dot-Grid Page Header Banner */}
-      <div className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] bg-dot-grid p-5 sm:p-7 mb-6 shadow-xs">
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-          <div>
-            <h1 className="font-serif-display text-3xl sm:text-4xl text-[var(--ink-primary)] mb-1.5">
-              {sectionHeader.title}
-            </h1>
-            <p className="text-sm text-[var(--ink-secondary)] max-w-3xl leading-relaxed">
-              {sectionHeader.subtitle}
-            </p>
+  const filteredGlossary = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return glossary.filter((item) => {
+      if (moduleFilter !== 'all' && item.moduleId !== moduleFilter) return false;
+      if (glossaryLetter !== 'ALL' && item.term.trim().charAt(0).toUpperCase() !== glossaryLetter) {
+        return false;
+      }
+      if (!q) return true;
+      return item.term.toLowerCase().includes(q) || item.definition.toLowerCase().includes(q);
+    });
+  }, [glossary, query, moduleFilter, glossaryLetter]);
+
+  const toggleTableMastered = (tbl: ReferenceTableEntry) => {
+    const id = `tblfc-${tbl.id}`;
+    const isMastered = cardStatusById[id] === 'mastered';
+    onMarkDecisionCard(id, isMastered ? 'review' : 'mastered');
+  };
+
+  // =========================================================================
+  // MIND MAPS — MASTER-DETAIL FOCUS STAGE
+  // =========================================================================
+  if (activeSection === 'mindmaps') {
+    return (
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-5 space-y-4">
+        {/* Compact 1-Row Control Bar */}
+        <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5 shadow-xs">
+          <div className="inline-flex rounded-xl p-1 bg-[var(--bg-subtle)] border border-[var(--border-subtle)]">
+            <button
+              type="button"
+              onClick={() => setMindMapSubTab('sections')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                mindMapSubTab === 'sections'
+                  ? 'bg-[var(--bg-surface)] text-[var(--accent-terracotta)] shadow-xs'
+                  : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
+              }`}
+            >
+              <Network className="w-3.5 h-3.5" />
+              Section Trees ({filteredSectionMindMaps.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setMindMapSubTab('posters')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                mindMapSubTab === 'posters'
+                  ? 'bg-[var(--bg-surface)] text-[var(--accent-terracotta)] shadow-xs'
+                  : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
+              }`}
+            >
+              <Layers className="w-3.5 h-3.5" />
+              Module Posters ({filteredPosters.length})
+            </button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <div className="relative flex-1 min-w-[220px]">
-              <Search className="w-3.5 h-3.5 text-[var(--ink-muted)] absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder={`Filter ${activeSection === 'glossary' ? 'terms' : activeSection === 'mindmaps' ? 'card trees' : 'tables, code & scenarios'}…`}
-                className="w-full pl-9 pr-3 py-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs text-[var(--ink-primary)] focus:outline-none focus:border-[var(--accent-terracotta)] shadow-xs"
-              />
-            </div>
-
+          <div className="flex flex-wrap items-center gap-2">
             <select
               value={moduleFilter}
-              onChange={(e) => handleSelectModule(e.target.value)}
-              className="px-3 py-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs text-[var(--ink-primary)] focus:outline-none shadow-xs"
+              onChange={(e) => setModuleFilter(e.target.value)}
+              className="px-2.5 py-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-xs font-medium text-[var(--ink-primary)] focus:outline-none"
             >
-              <option value="all">All Modules</option>
-              <option value="m1">M1: MSO Foundations</option>
-              <option value="m2">M2: Prompting &amp; Agents</option>
-              <option value="m3">M3: Claude Code &amp; MCP</option>
-              <option value="m4">M4: Evals &amp; Security</option>
-              <option value="m5">M5: Accelerators &amp; IP</option>
+              <option value="all">All M1–M5</option>
+              {modules.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.shortLabel}: {m.title}
+                </option>
+              ))}
             </select>
+
+            <div className="inline-flex rounded-xl p-0.5 bg-[var(--bg-subtle)] border border-[var(--border-subtle)]">
+              <button
+                type="button"
+                onClick={() => setMindMapDensity('focus')}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer ${
+                  mindMapDensity === 'focus'
+                    ? 'bg-[var(--bg-surface)] text-[var(--ink-primary)] shadow-xs'
+                    : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
+                }`}
+              >
+                <Maximize2 className="w-3 h-3" />
+                Focus 1
+              </button>
+              <button
+                type="button"
+                onClick={() => setMindMapDensity('all')}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer ${
+                  mindMapDensity === 'all'
+                    ? 'bg-[var(--bg-surface)] text-[var(--ink-primary)] shadow-xs'
+                    : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
+                }`}
+              >
+                <LayoutList className="w-3 h-3" />
+                Show All
+              </button>
+            </div>
           </div>
         </div>
-      </div>
 
-      {activeSection === 'mindmaps' ? (
-        <div className="space-y-6">
-          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="inline-flex rounded-xl p-1 bg-[var(--bg-subtle)] border border-[var(--border-subtle)]">
-                {(
-                  [
-                    ['sections', `Detailed Section Mind Maps (${filteredSectionMindMaps.length})`],
-                    ['posters', `Module Overview Posters (${filteredMindMaps.length})`],
-                    ['all', `All Combined (${filteredSectionMindMaps.length + filteredMindMaps.length})`],
-                  ] as const
-                ).map(([key, label]) => (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => setMindMapSubTab(key)}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                      mindMapSubTab === key
-                        ? 'bg-[var(--bg-surface)] text-[var(--accent-terracotta)] shadow-xs'
-                        : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
-                    }`}
-                  >
-                    <Network className="w-3.5 h-3.5" />
-                    {label}
-                  </button>
-                ))}
-              </div>
-              <span className="text-xs text-[var(--ink-muted)]">
-                Interactive <strong className="text-[var(--ink-primary)]">Card-Style Trees</strong> · Switch <strong className="text-[var(--ink-primary)]">Card Tree / Leaf Tree</strong> · Export <strong className="text-[var(--ink-primary)]">MD / SVG</strong>
-              </span>
-            </div>
-
-            {mindMapSubTab !== 'posters' && filteredSectionMindMaps.length > 0 && (
-              <div className="pt-2 border-t border-[var(--border-subtle)]">
+        {/* Active Mind Map Content */}
+        {mindMapSubTab === 'posters' ? (
+          mindMapDensity === 'focus' && activeSinglePoster ? (
+            <div className="space-y-4">
+              <MindMapCard
+                mindMap={activeSinglePoster}
+                onJumpToModule={(modId) => onJumpToTable(modId, `${modId}-s02`)}
+              />
+              <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3 flex items-center justify-between gap-2 text-xs">
                 <button
                   type="button"
-                  onClick={() => setQuickJumpOpen((v) => !v)}
-                  className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-secondary)] hover:text-[var(--accent-terracotta)] transition-colors cursor-pointer"
+                  disabled={activePosterIdx <= 0}
+                  onClick={() =>
+                    onSelectActiveMindMap?.(
+                      `poster-${filteredPosters[activePosterIdx - 1].moduleId}`,
+                      'poster'
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] hover:border-[var(--border-strong)] disabled:opacity-40 font-semibold text-[var(--ink-primary)] cursor-pointer"
                 >
-                  {quickJumpOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
-                  Quick Jump to Section Tree ({filteredSectionMindMaps.length})
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  Prev Poster
                 </button>
-                {quickJumpOpen && (
-                  <div className="mt-2 flex flex-wrap gap-1.5 max-h-36 overflow-y-auto pr-1 animate-[cardReveal_150ms_ease-out]">
-                    {filteredSectionMindMaps.map((sm) => (
-                      <a
-                        key={sm.id}
-                        href={`#${sm.id}`}
-                        className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md border border-[var(--accent-terracotta)]/30 bg-[var(--accent-clay-soft)]/45 hover:bg-[var(--accent-clay-soft)] text-[11px] font-medium text-[var(--accent-terracotta)] transition-colors"
-                      >
-                        <span>{sm.title}</span>
-                      </a>
-                    ))}
-                  </div>
-                )}
+                <span className="font-mono-code text-[var(--ink-muted)]">
+                  Poster {activePosterIdx + 1} / {filteredPosters.length}
+                </span>
+                <button
+                  type="button"
+                  disabled={activePosterIdx >= filteredPosters.length - 1}
+                  onClick={() =>
+                    onSelectActiveMindMap?.(
+                      `poster-${filteredPosters[activePosterIdx + 1].moduleId}`,
+                      'poster'
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] hover:border-[var(--border-strong)] disabled:opacity-40 font-semibold text-[var(--ink-primary)] cursor-pointer"
+                >
+                  Next Poster
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
               </div>
-            )}
-          </div>
-
-          {(mindMapSubTab === 'posters' || mindMapSubTab === 'all') && (
+            </div>
+          ) : (
             <div className="space-y-5">
-              {mindMapSubTab === 'all' && (
-                <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--ink-muted)]">
-                  Module Overview Posters ({filteredMindMaps.length})
-                </h2>
-              )}
-              {filteredMindMaps.map((mm) => (
+              {filteredPosters.map((mm) => (
                 <MindMapCard
                   key={mm.moduleId}
                   mindMap={mm}
@@ -350,284 +415,456 @@ export const ReferenceLibraryView: React.FC<ReferenceLibraryViewProps> = ({
                 />
               ))}
             </div>
-          )}
+          )
+        ) : filteredSectionMindMaps.length === 0 ? (
+          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-8 text-center text-sm text-[var(--ink-muted)]">
+            No section mind maps match your filter.
+          </div>
+        ) : mindMapDensity === 'focus' && activeSingleSectionMap ? (
+          <div className="space-y-4">
+            <InteractiveMindMap
+              key={activeSingleSectionMap.id}
+              mindMap={activeSingleSectionMap}
+              defaultExpandedLevel="top"
+              onJumpToLesson={onJumpToTable}
+            />
+            <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <button
+                type="button"
+                disabled={activeSectionIdx <= 0}
+                onClick={() =>
+                  onSelectActiveMindMap?.(filteredSectionMindMaps[activeSectionIdx - 1].id, 'section')
+                }
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] hover:border-[var(--border-strong)] disabled:opacity-40 font-semibold text-[var(--ink-primary)] cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                Prev Section
+              </button>
+              <span className="font-mono-code text-[var(--ink-muted)]">
+                {activeSingleSectionMap.moduleId.toUpperCase()} · Section {activeSectionIdx + 1} of{' '}
+                {filteredSectionMindMaps.length} (←/→)
+              </span>
+              <button
+                type="button"
+                disabled={activeSectionIdx >= filteredSectionMindMaps.length - 1}
+                onClick={() =>
+                  onSelectActiveMindMap?.(filteredSectionMindMaps[activeSectionIdx + 1].id, 'section')
+                }
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[var(--ink-primary)] text-[var(--bg-canvas)] hover:opacity-90 disabled:opacity-40 font-semibold cursor-pointer"
+              >
+                Next Section
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-6">
+            {filteredSectionMindMaps.map((sm) => (
+              <div key={sm.id} id={sm.id} className="scroll-mt-20">
+                <InteractiveMindMap
+                  mindMap={sm}
+                  defaultExpandedLevel="top"
+                  onJumpToLesson={onJumpToTable}
+                />
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  }
 
-          {(mindMapSubTab === 'sections' || mindMapSubTab === 'all') && (
-            <div className="space-y-6">
-              {mindMapSubTab === 'all' && (
-                <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--ink-muted)] pt-2">
-                  Detailed Section Mind Maps ({filteredSectionMindMaps.length})
-                </h2>
-              )}
-              {filteredSectionMindMaps.length === 0 ? (
-                <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-8 text-center text-sm text-[var(--ink-muted)]">
-                  No section mind maps match your filter.
-                </div>
-              ) : (
-                filteredSectionMindMaps.map((sm) => (
-                  <div key={sm.id} id={sm.id} className="scroll-mt-20">
-                    <InteractiveMindMap
-                      mindMap={sm}
-                      defaultExpandedLevel="top"
-                      onJumpToLesson={onJumpToTable}
-                    />
-                  </div>
-                ))
+  // =========================================================================
+  // GLOSSARY — COMPACT A–Z JUMP RIBBON + CONCEPT CARDS
+  // =========================================================================
+  if (activeSection === 'glossary') {
+    const modBar: Record<string, string> = {
+      m1: 'bg-[#D97757]',
+      m2: 'bg-[#0284C7]',
+      m3: 'bg-[#7C3AED]',
+      m4: 'bg-[#E11D48]',
+      m5: 'bg-[#2F7D57]',
+    };
+    return (
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-5 space-y-4">
+        <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5 space-y-3 shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="relative flex-1 min-w-[220px] max-w-md">
+              <Search className="w-3.5 h-3.5 text-[var(--ink-muted)] absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search glossary terms & plain-English explanations…"
+                className="w-full pl-9 pr-7 py-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-xs text-[var(--ink-primary)] focus:outline-none focus:border-[var(--accent-terracotta)]"
+              />
+              {query && (
+                <button
+                  type="button"
+                  onClick={() => setQuery('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--ink-muted)] hover:text-[var(--ink-primary)] cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
               )}
             </div>
-          )}
-        </div>
-      ) : activeSection === 'glossary' ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {filteredGlossary.map((entry) => {
-            const modBar: Record<string, string> = {
-              m1: 'bg-[#D97757]',
-              m2: 'bg-[#0284C7]',
-              m3: 'bg-[#7C3AED]',
-              m4: 'bg-[#E11D48]',
-              m5: 'bg-[#2F7D57]',
-            };
-            return (
-              <div
-                key={entry.id}
-                className="card-tree-node rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden flex flex-col justify-between"
+
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={moduleFilter}
+                onChange={(e) => {
+                  setModuleFilter(e.target.value);
+                  setGlossaryLetter('ALL');
+                }}
+                className="px-2.5 py-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-xs font-medium text-[var(--ink-primary)] focus:outline-none"
               >
-                <div className={`h-1 w-full ${modBar[entry.moduleId] ?? 'bg-[#D97757]'}`} />
-                <div className="p-5 flex-1 flex flex-col justify-between gap-3">
-                  <div>
-                    <div className="flex items-start justify-between gap-2 mb-2.5">
-                      <h3 className="text-base font-semibold text-[var(--ink-primary)]">{entry.term}</h3>
-                      <span className="font-mono-code text-[10px] font-bold px-2 py-0.5 rounded bg-[var(--bg-subtle)] text-[var(--ink-secondary)] shrink-0">
-                        {entry.moduleId.toUpperCase()}
-                      </span>
-                    </div>
-                    <div className="rounded-xl bg-[var(--accent-amber-soft)]/55 border border-[var(--accent-amber)]/20 px-3 py-2 mb-2.5">
-                      <div className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-[var(--accent-terracotta)] mb-0.5">
-                        <Lightbulb className="w-3 h-3" />
-                        In Simple English
-                      </div>
-                      <p className="text-[13px] text-[var(--ink-primary)] leading-snug">
-                        <AutoKeywordText text={getSimpleEnglishForTerm(entry.term, entry.definition)} />
-                      </p>
-                    </div>
-                    <p className="text-xs text-[var(--ink-secondary)] leading-relaxed">
-                      <AutoKeywordText text={entry.definition} />
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => onJumpToTable(entry.moduleId, entry.screenId)}
-                    className="self-start inline-flex items-center gap-1 text-xs font-semibold text-[var(--accent-terracotta)] hover:underline cursor-pointer"
-                  >
-                    View Decision Table ({entry.moduleId.toUpperCase()})
-                    <ArrowUpRight className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      ) : (
-        <div className="space-y-6">
-          {/* Module Coverage Strip */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+                <option value="all">All Modules ({glossary.length})</option>
+                {modules.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.shortLabel}: {m.title}
+                  </option>
+                ))}
+              </select>
+              <span className="text-xs text-[var(--ink-muted)] font-mono-code">
+                {filteredGlossary.length} terms
+              </span>
+            </div>
+          </div>
+
+          {/* Compact A–Z Quick Jump Ribbon */}
+          <div className="flex flex-wrap items-center gap-1 pt-2 border-t border-[var(--border-subtle)]">
             <button
               type="button"
-              onClick={() => handleSelectModule('all')}
-              className={`rounded-xl border p-3 text-left transition-all cursor-pointer ${
-                moduleFilter === 'all'
-                  ? 'border-[var(--accent-terracotta)] bg-[var(--accent-clay-soft)]/60 shadow-xs'
-                  : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)]'
+              onClick={() => setGlossaryLetter('ALL')}
+              className={`px-2 py-0.5 rounded-md text-[11px] font-mono-code font-bold cursor-pointer transition-colors ${
+                glossaryLetter === 'ALL'
+                  ? 'bg-[var(--accent-terracotta)] text-white'
+                  : 'bg-[var(--bg-subtle)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
               }`}
             >
-              <div className="text-[11px] font-mono-code font-bold text-[var(--accent-terracotta)]">ALL M1–M5</div>
-              <div className="text-xs font-semibold text-[var(--ink-primary)] mt-0.5">Full Exam Track</div>
-              <div className="text-[11px] text-[var(--ink-muted)] mt-1">
-                {tables.length} tables · {totalScenarioCount} Qs
-              </div>
+              ALL
             </button>
-            {moduleCoverageStats.map((mod) => (
+            {glossaryLetters.map((letter) => (
               <button
-                key={mod.id}
+                key={letter}
                 type="button"
-                onClick={() => handleSelectModule(mod.id)}
-                className={`rounded-xl border p-3 text-left transition-all cursor-pointer ${
-                  moduleFilter === mod.id
-                    ? 'border-[var(--accent-terracotta)] bg-[var(--accent-clay-soft)]/60 shadow-xs'
-                    : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)]'
+                onClick={() => setGlossaryLetter(letter)}
+                className={`w-6 h-6 rounded-md text-[11px] font-mono-code font-bold cursor-pointer transition-colors ${
+                  glossaryLetter === letter
+                    ? 'bg-[var(--accent-terracotta)] text-white'
+                    : 'bg-[var(--bg-subtle)]/70 text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)]'
                 }`}
               >
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-mono-code font-bold text-[var(--accent-terracotta)]">
-                    {mod.label}
-                  </span>
-                  <span className="text-[10px] font-mono-code text-[var(--ink-muted)]">
-                    {mod.mastered}/{mod.total} ✓
-                  </span>
-                </div>
-                <div className="text-xs font-semibold text-[var(--ink-primary)] truncate mt-0.5">{mod.name}</div>
-                <div className="text-[11px] text-[var(--ink-muted)] mt-1">
-                  {mod.total} tables · {mod.scenarios} Qs
-                </div>
+                {letter}
               </button>
             ))}
           </div>
+        </div>
 
-          {/* Active-Recall Mode Bar + Topic Filter + Quick Jump */}
-          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="inline-flex rounded-xl p-1 bg-[var(--bg-subtle)] border border-[var(--border-subtle)]">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setTableStudyMode('browse');
-                    setFocusedTable(null);
-                  }}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                    tableStudyMode === 'browse'
-                      ? 'bg-[var(--bg-surface)] text-[var(--ink-primary)] shadow-xs'
-                      : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
-                  }`}
-                >
-                  <Table2 className="w-3.5 h-3.5" />
-                  Browse Tables ({filteredTables.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setTableStudyMode('flashcards')}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                    tableStudyMode === 'flashcards'
-                      ? 'bg-[var(--bg-surface)] text-[var(--accent-terracotta)] shadow-xs'
-                      : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
-                  }`}
-                >
-                  <Layers className="w-3.5 h-3.5" />
-                  Flashcards ({filteredTables.length} Tables · {filteredFlashcardCount} Rows)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setTableStudyMode('quiz')}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                    tableStudyMode === 'quiz'
-                      ? 'bg-[var(--bg-surface)] text-[var(--accent-terracotta)] shadow-xs'
-                      : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
-                  }`}
-                >
-                  <GraduationCap className="w-3.5 h-3.5" />
-                  Multiple-Choice Quiz ({filteredQuizCount})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setTableStudyMode('match')}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                    tableStudyMode === 'match'
-                      ? 'bg-[var(--bg-surface)] text-[var(--accent-terracotta)] shadow-xs'
-                      : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
-                  }`}
-                >
-                  <Gamepad2 className="w-3.5 h-3.5" />
-                  Match Game ({filteredMatchCount})
-                </button>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <select
-                  value={effectiveTopicFilter}
-                  onChange={(e) => {
-                    setTopicFilter(e.target.value);
-                    setFocusedTable(null);
-                  }}
-                  className="px-3 py-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-xs text-[var(--ink-primary)] focus:outline-none focus:border-[var(--accent-terracotta)]"
-                >
-                  <option value="all">All Topics ({availableTopics.length})</option>
-                  {availableTopics.map((topic) => (
-                    <option key={topic} value={topic}>
-                      {topic}
-                    </option>
-                  ))}
-                </select>
-
-                <span className="text-xs text-[var(--ink-muted)]">
-                  Showing <strong className="text-[var(--ink-primary)]">{filteredTables.length}</strong> table{filteredTables.length === 1 ? '' : 's'}
-                </span>
-              </div>
-            </div>
-
-            {tableStudyMode === 'browse' && filteredTables.length > 0 && (
-              <div className="pt-2 border-t border-[var(--border-subtle)]">
-                <button
-                  type="button"
-                  onClick={() => setQuickJumpOpen((v) => !v)}
-                  className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-secondary)] hover:text-[var(--accent-terracotta)] transition-colors cursor-pointer"
-                >
-                  {quickJumpOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
-                  Quick Jump Index ({filteredTables.length} tables)
-                </button>
-                {quickJumpOpen && (
-                  <div className="mt-2 flex flex-wrap gap-1.5 max-h-40 overflow-y-auto pr-1 animate-[cardReveal_150ms_ease-out]">
-                    {filteredTables.map((tbl) => (
-                      <a
-                        key={tbl.id}
-                        href={`#tbl-${tbl.id}`}
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-[var(--accent-terracotta)]/30 bg-[var(--accent-clay-soft)]/45 text-[var(--accent-terracotta)] hover:bg-[var(--accent-clay-soft)] text-[11px] font-medium transition-colors"
-                      >
-                        <span className="font-mono-code text-[10px] opacity-80">{tbl.moduleId.toUpperCase()}</span>
-                        <span className="truncate max-w-[240px]">{tbl.title}</span>
-                      </a>
-                    ))}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {filteredGlossary.map((entry) => (
+            <div
+              key={entry.id}
+              className="card-tree-node rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden flex flex-col justify-between"
+            >
+              <div className={`h-1 w-full ${modBar[entry.moduleId] ?? 'bg-[#D97757]'}`} />
+              <div className="p-5 flex-1 flex flex-col justify-between gap-3">
+                <div>
+                  <div className="flex items-start justify-between gap-2 mb-2.5">
+                    <h3 className="text-base font-semibold text-[var(--ink-primary)]">{entry.term}</h3>
+                    <span className="font-mono-code text-[10px] font-bold px-2 py-0.5 rounded bg-[var(--bg-subtle)] text-[var(--ink-secondary)] shrink-0">
+                      {entry.moduleId.toUpperCase()}
+                    </span>
                   </div>
-                )}
+                  <div className="rounded-xl bg-[var(--accent-amber-soft)]/55 border border-[var(--accent-amber)]/20 px-3 py-2 mb-2.5">
+                    <div className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-[var(--accent-terracotta)] mb-0.5">
+                      <Lightbulb className="w-3 h-3" />
+                      In Simple English
+                    </div>
+                    <p className="text-[13px] text-[var(--ink-primary)] leading-snug">
+                      <AutoKeywordText text={getSimpleEnglishForTerm(entry.term, entry.definition)} />
+                    </p>
+                  </div>
+                  <p className="text-xs text-[var(--ink-secondary)] leading-relaxed">
+                    <AutoKeywordText text={entry.definition} />
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onJumpToTable(entry.moduleId, entry.screenId)}
+                  className="self-start inline-flex items-center gap-1 text-xs font-semibold text-[var(--accent-terracotta)] hover:underline cursor-pointer"
+                >
+                  View Decision Table ({entry.moduleId.toUpperCase()})
+                  <ArrowUpRight className="w-3.5 h-3.5" />
+                </button>
               </div>
-            )}
-          </div>
-
-          {tableStudyMode === 'match' ? (
-            <DecisionMatchGame
-              tables={filteredTables}
-              focusedTable={focusedTable}
-              onClearFocusTable={() => setFocusedTable(null)}
-              decisionStudy={decisionStudy}
-              onRecordMatchWin={onRecordDecisionMatchWin}
-            />
-          ) : tableStudyMode !== 'browse' ? (
-            <DecisionTableTrainer
-              mode={tableStudyMode}
-              tables={filteredTables}
-              focusedTable={focusedTable}
-              onClearFocusTable={() => setFocusedTable(null)}
-              decisionStudy={decisionStudy}
-              onMarkCard={onMarkDecisionCard}
-              onRecordDrill={onRecordDecisionDrill}
-              onJumpToLesson={onJumpToTable}
-            />
-          ) : filteredTables.length === 0 ? (
-            <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-8 text-center text-sm text-[var(--ink-muted)]">
-              No decision tables match your current search/filter.
             </div>
-          ) : (
-            filteredTables.map((tbl) => (
-              <DecisionTableCard
-                key={tbl.id}
-                table={tbl}
-                highlightBadge={targetTableId === tbl.id ? 'Selected' : undefined}
-                onPracticeFlashcards={(t) => {
-                  setFocusedTable(t);
-                  setTableStudyMode('flashcards');
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                }}
-                onPracticeQuiz={(t) => {
-                  setFocusedTable(t);
-                  setTableStudyMode('quiz');
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                }}
-                onPracticeMatch={(t) => {
-                  setFocusedTable(t);
-                  setTableStudyMode('match');
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                }}
-              />
-            ))
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  // =========================================================================
+  // DECISION TABLES — SLIM 1-ROW BAR + MASTER-DETAIL FOCUS STAGE
+  // =========================================================================
+  return (
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-5 space-y-4">
+      {/* Slim 1-Row Workspace Control Bar (replaces 4 stacked boxes!) */}
+      <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5 shadow-xs">
+        {/* Study Mode Switcher */}
+        <div className="inline-flex flex-wrap rounded-xl p-1 bg-[var(--bg-subtle)] border border-[var(--border-subtle)]">
+          <button
+            type="button"
+            onClick={() => {
+              setTableStudyMode('browse');
+              setFocusedTable(null);
+            }}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+              tableStudyMode === 'browse'
+                ? 'bg-[var(--bg-surface)] text-[var(--ink-primary)] shadow-xs'
+                : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
+            }`}
+          >
+            <Table2 className="w-3.5 h-3.5" />
+            Study ({filteredTables.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setTableStudyMode('flashcards')}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+              tableStudyMode === 'flashcards'
+                ? 'bg-[var(--bg-surface)] text-[var(--accent-terracotta)] shadow-xs'
+                : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
+            }`}
+          >
+            <Layers className="w-3.5 h-3.5" />
+            Flashcards ({filteredTables.length}·{filteredFlashcardCount})
+          </button>
+          <button
+            type="button"
+            onClick={() => setTableStudyMode('quiz')}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+              tableStudyMode === 'quiz'
+                ? 'bg-[var(--bg-surface)] text-[var(--accent-terracotta)] shadow-xs'
+                : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
+            }`}
+          >
+            <GraduationCap className="w-3.5 h-3.5" />
+            Quiz ({filteredQuizCount})
+          </button>
+          <button
+            type="button"
+            onClick={() => setTableStudyMode('match')}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+              tableStudyMode === 'match'
+                ? 'bg-[var(--bg-surface)] text-[var(--accent-terracotta)] shadow-xs'
+                : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
+            }`}
+          >
+            <Gamepad2 className="w-3.5 h-3.5" />
+            Match ({filteredMatchCount})
+          </button>
+        </div>
+
+        {/* Right Controls: Module Scope + Focus/All Toggle + Topic Filter */}
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={moduleFilter}
+            onChange={(e) => {
+              setModuleFilter(e.target.value);
+              setTopicFilter('all');
+              setFocusedTable(null);
+            }}
+            className="px-2.5 py-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-xs font-medium text-[var(--ink-primary)] focus:outline-none"
+          >
+            <option value="all">All M1–M5 ({tables.length})</option>
+            {modules.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.shortLabel}: {m.title}
+              </option>
+            ))}
+          </select>
+
+          {availableTopics.length > 1 && (
+            <select
+              value={effectiveTopicFilter}
+              onChange={(e) => {
+                setTopicFilter(e.target.value);
+                setFocusedTable(null);
+              }}
+              className="hidden xl:block px-2.5 py-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-xs text-[var(--ink-primary)] focus:outline-none max-w-[175px] truncate shrink-0"
+            >
+              <option value="all">All Topics ({availableTopics.length})</option>
+              {availableTopics.map((topic) => (
+                <option key={topic} value={topic}>
+                  {topic}
+                </option>
+              ))}
+            </select>
           )}
+
+          {tableStudyMode === 'browse' && (
+            <div className="inline-flex rounded-xl p-0.5 bg-[var(--bg-subtle)] border border-[var(--border-subtle)]">
+              <button
+                type="button"
+                onClick={() => setBrowseDensity('focus')}
+                title="Focus one Decision Table cleanly at a time"
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer ${
+                  browseDensity === 'focus'
+                    ? 'bg-[var(--bg-surface)] text-[var(--ink-primary)] shadow-xs'
+                    : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
+                }`}
+              >
+                <Maximize2 className="w-3 h-3" />
+                Focus 1
+              </button>
+              <button
+                type="button"
+                onClick={() => setBrowseDensity('all')}
+                title="Show all tables in the current scope vertically"
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer ${
+                  browseDensity === 'all'
+                    ? 'bg-[var(--bg-surface)] text-[var(--ink-primary)] shadow-xs'
+                    : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
+                }`}
+              >
+                <LayoutList className="w-3 h-3" />
+                All ({filteredTables.length})
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Main Content Stage */}
+      {tableStudyMode === 'match' ? (
+        <DecisionMatchGame
+          tables={filteredTables}
+          focusedTable={focusedTable}
+          onClearFocusTable={() => setFocusedTable(null)}
+          decisionStudy={decisionStudy}
+          onRecordMatchWin={onRecordDecisionMatchWin}
+        />
+      ) : tableStudyMode !== 'browse' ? (
+        <DecisionTableTrainer
+          mode={tableStudyMode}
+          tables={filteredTables}
+          focusedTable={focusedTable}
+          onClearFocusTable={() => setFocusedTable(null)}
+          decisionStudy={decisionStudy}
+          onMarkCard={onMarkDecisionCard}
+          onRecordDrill={onRecordDecisionDrill}
+          onJumpToLesson={onJumpToTable}
+        />
+      ) : filteredTables.length === 0 ? (
+        <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-8 text-center text-sm text-[var(--ink-muted)]">
+          No decision tables match your current filter.
+        </div>
+      ) : browseDensity === 'focus' && activeSingleTable ? (
+        /* FOCUSED SINGLE-TABLE MASTER-DETAIL STAGE */
+        <div className="space-y-4">
+          <DecisionTableCard
+            key={activeSingleTable.id}
+            table={activeSingleTable}
+            cardStatus={cardStatusById[`tblfc-${activeSingleTable.id}`]}
+            onToggleMastered={() => toggleTableMastered(activeSingleTable)}
+            onPracticeFlashcards={(t) => {
+              setFocusedTable(t);
+              setTableStudyMode('flashcards');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onPracticeQuiz={(t) => {
+              setFocusedTable(t);
+              setTableStudyMode('quiz');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onPracticeMatch={(t) => {
+              setFocusedTable(t);
+              setTableStudyMode('match');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+          />
+
+          {/* Bottom Table Pager & Quick Mastery Bar */}
+          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs shadow-xs">
+            <button
+              type="button"
+              disabled={activeTableIndex <= 0}
+              onClick={() => {
+                const prev = filteredTables[activeTableIndex - 1];
+                if (prev) onSelectActiveTable?.(prev.moduleId, prev.id);
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] hover:border-[var(--border-strong)] disabled:opacity-40 font-semibold text-[var(--ink-primary)] cursor-pointer"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              Prev Table
+            </button>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="font-mono-code text-[var(--ink-muted)]">
+                {activeSingleTable.moduleId.toUpperCase()} · Table{' '}
+                <strong className="text-[var(--ink-primary)]">{activeTableIndex + 1}</strong> of{' '}
+                {filteredTables.length}
+              </span>
+
+              <button
+                type="button"
+                onClick={() => toggleTableMastered(activeSingleTable)}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors cursor-pointer ${
+                  cardStatusById[`tblfc-${activeSingleTable.id}`] === 'mastered'
+                    ? 'border-[var(--accent-sage)]/50 bg-[var(--accent-sage-soft)] text-[var(--accent-sage)]'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] hover:border-[var(--accent-sage)] text-[var(--ink-secondary)] hover:text-[var(--accent-sage)]'
+                }`}
+              >
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                {cardStatusById[`tblfc-${activeSingleTable.id}`] === 'mastered'
+                  ? 'Mastered ✓'
+                  : 'Mark Mastered'}
+              </button>
+            </div>
+
+            <button
+              type="button"
+              disabled={activeTableIndex >= filteredTables.length - 1}
+              onClick={() => {
+                const next = filteredTables[activeTableIndex + 1];
+                if (next) onSelectActiveTable?.(next.moduleId, next.id);
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[var(--ink-primary)] text-[var(--bg-canvas)] hover:opacity-90 disabled:opacity-40 font-semibold cursor-pointer"
+            >
+              Next Table
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      ) : (
+        /* SHOW ALL TABLES IN SCOPE */
+        <div className="space-y-5">
+          {filteredTables.map((tbl) => (
+            <DecisionTableCard
+              key={tbl.id}
+              table={tbl}
+              cardStatus={cardStatusById[`tblfc-${tbl.id}`]}
+              onToggleMastered={() => toggleTableMastered(tbl)}
+              highlightBadge={targetTableId === tbl.id ? 'Selected' : undefined}
+              onPracticeFlashcards={(t) => {
+                setFocusedTable(t);
+                setTableStudyMode('flashcards');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              onPracticeQuiz={(t) => {
+                setFocusedTable(t);
+                setTableStudyMode('quiz');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              onPracticeMatch={(t) => {
+                setFocusedTable(t);
+                setTableStudyMode('match');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+            />
+          ))}
         </div>
       )}
     </div>

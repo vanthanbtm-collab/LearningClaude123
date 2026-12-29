@@ -23,6 +23,7 @@ import {
   type DecisionMatchRound,
 } from '../../utils/decision-study';
 import { AutoKeywordText } from './KeywordHighlight';
+import { CelebrationBurst } from './CelebrationBurst';
 
 function shuffleList<T>(items: T[]): T[] {
   const arr = [...items];
@@ -423,7 +424,8 @@ export const DecisionMatchGame: React.FC<DecisionMatchGameProps> = ({
 
       {/* Victory Banner */}
       {completedMs !== null ? (
-        <div className="rounded-2xl border border-[var(--accent-sage)]/45 bg-[var(--bg-surface)] p-6 space-y-5 shadow-xs">
+        <div className="relative overflow-hidden rounded-2xl border border-[var(--accent-sage)]/45 bg-[var(--bg-surface)] p-6 space-y-5 shadow-xs animate-[matchPop_280ms_ease-out]">
+          <CelebrationBurst active={true} />
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-3">
               <div className="w-12 h-12 rounded-2xl bg-[var(--accent-sage-soft)] text-[var(--accent-sage)] flex items-center justify-center shrink-0">

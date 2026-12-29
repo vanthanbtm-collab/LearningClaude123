@@ -170,6 +170,40 @@ export const StudioView: React.FC<StudioViewProps> = ({
 
   const termEndRef = useRef<HTMLDivElement>(null);
   const terminalInputRef = useRef<HTMLInputElement>(null);
+  const splitContainerRef = useRef<HTMLDivElement>(null);
+  const [paneWidths, setPaneWidths] = useState<{ editor: number; terminal: number }>({
+    editor: 34,
+    terminal: 41,
+  });
+
+  const startPaneResize = (handle: 'left' | 'right', e: React.MouseEvent) => {
+    e.preventDefault();
+    const container = splitContainerRef.current;
+    if (!container) return;
+    const rect = container.getBoundingClientRect();
+    const startX = e.clientX;
+    const startW = { ...paneWidths };
+
+    const onMove = (me: MouseEvent) => {
+      const deltaPct = ((me.clientX - startX) / Math.max(1, rect.width)) * 100;
+      if (handle === 'left') {
+        const nextEditor = Math.min(54, Math.max(22, startW.editor + deltaPct));
+        const maxTerminal = 100 - nextEditor - 18;
+        const nextTerminal = Math.min(maxTerminal, Math.max(24, startW.terminal - (nextEditor - startW.editor)));
+        setPaneWidths({ editor: Number(nextEditor.toFixed(1)), terminal: Number(nextTerminal.toFixed(1)) });
+      } else {
+        const maxTerminal = 100 - startW.editor - 18;
+        const nextTerminal = Math.min(maxTerminal, Math.max(24, startW.terminal + deltaPct));
+        setPaneWidths({ editor: startW.editor, terminal: Number(nextTerminal.toFixed(1)) });
+      }
+    };
+    const onUp = () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  };
 
   // Re-initialize Studio state whenever user switches Labs
   useEffect(() => {
@@ -1020,13 +1054,17 @@ export const StudioView: React.FC<StudioViewProps> = ({
         ))}
       </div>
 
-      {/* Main 3-Pane IDE Grid */}
-      <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 min-h-0 overflow-hidden">
-        {/* PANE 1: File Explorer + CodeMirror Editor (4 cols on desktop) */}
+      {/* Main 3-Pane IDE Resizable Split Layout */}
+      <div
+        ref={splitContainerRef}
+        className="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden"
+      >
+        {/* PANE 1: File Explorer + CodeMirror Editor */}
         <div
+          style={{ ['--pane-w' as string]: `${paneWidths.editor}%` }}
           className={`${
-            mobilePane === 'editor' ? 'flex' : 'hidden'
-          } lg:flex lg:col-span-4 border-r border-zinc-800 flex-col min-h-0 bg-[#111114]`}
+            mobilePane === 'editor' ? 'flex flex-1' : 'hidden'
+          } lg:flex lg:flex-none lg:w-[var(--pane-w)] border-r border-zinc-800 flex-col min-h-0 bg-[#111114]`}
         >
           {/* Compact File Tree Strip */}
           <div className="border-b border-zinc-800 max-h-52 overflow-y-auto p-2 bg-[#141418]">
@@ -1224,11 +1262,22 @@ export const StudioView: React.FC<StudioViewProps> = ({
           </div>
         </div>
 
-        {/* PANE 2: Authentic Claude Code CLI Terminal (5 cols on desktop) */}
+        {/* Draggable Split Handle 1 (Editor <-> Terminal) */}
         <div
+          role="separator"
+          aria-orientation="vertical"
+          title="Drag to resize Editor & Terminal (double-click to reset)"
+          onMouseDown={(e) => startPaneResize('left', e)}
+          onDoubleClick={() => setPaneWidths({ editor: 34, terminal: 41 })}
+          className="hidden lg:block w-1.5 shrink-0 cursor-col-resize bg-zinc-900 hover:bg-[#D97757]/75 active:bg-[#D97757] transition-colors"
+        />
+
+        {/* PANE 2: Authentic Claude Code CLI Terminal */}
+        <div
+          style={{ ['--pane-w' as string]: `${paneWidths.terminal}%` }}
           className={`${
-            mobilePane === 'terminal' ? 'flex' : 'hidden'
-          } lg:flex lg:col-span-5 border-r border-zinc-800 flex-col min-h-0 bg-[#0B0B0E]`}
+            mobilePane === 'terminal' ? 'flex flex-1' : 'hidden'
+          } lg:flex lg:flex-none lg:w-[var(--pane-w)] border-r border-zinc-800 flex-col min-h-0 bg-[#0B0B0E]`}
         >
           <div className="px-3.5 py-2 bg-[#14141A] border-b border-zinc-800 flex items-center justify-between text-[10.5px] shrink-0">
             <span className="font-semibold uppercase tracking-wider text-zinc-400">
@@ -1599,11 +1648,21 @@ export const StudioView: React.FC<StudioViewProps> = ({
           </div>
         </div>
 
-        {/* PANE 3: Mission Brief, Context Meter & Wire Trace (3 cols on desktop) */}
+        {/* Draggable Split Handle 2 (Terminal <-> Mission) */}
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          title="Drag to resize Terminal & Inspector (double-click to reset)"
+          onMouseDown={(e) => startPaneResize('right', e)}
+          onDoubleClick={() => setPaneWidths({ editor: 34, terminal: 41 })}
+          className="hidden lg:block w-1.5 shrink-0 cursor-col-resize bg-zinc-900 hover:bg-[#D97757]/75 active:bg-[#D97757] transition-colors"
+        />
+
+        {/* PANE 3: Mission Brief, Context Meter & Wire Trace */}
         <div
           className={`${
-            mobilePane === 'mission' ? 'flex' : 'hidden'
-          } lg:flex lg:col-span-3 flex-col min-h-0 bg-[#131318]`}
+            mobilePane === 'mission' ? 'flex flex-1' : 'hidden'
+          } lg:flex lg:flex-1 flex-col min-h-0 bg-[#131318]`}
         >
           {/* Inspector Tabs */}
           <div className="flex border-b border-zinc-800 bg-[#17171D] text-[11px] font-medium shrink-0">

@@ -35,11 +35,25 @@ export interface DecisionStudyProgress {
   matchWinsCount?: number;
 }
 
+export interface TrackProgressSnapshot {
+  quizzes: {
+    byQuestionId: Record<string, QuestionProgress>;
+    moduleBestScore: Record<string, number>;
+    mockExams: MockExamAttempt[];
+  };
+  labs: {
+    completedLabIds: string[];
+    fileOverridesByLabId: Record<string, Record<string, string>>;
+    lastModeByLabId: Record<string, PermissionMode>;
+  };
+  decisionStudy: DecisionStudyProgress;
+}
+
 export interface UserProgressState {
   version: 1;
   theme: 'editorial-light' | 'dark';
   lastRoute: {
-    tab: 'hub' | 'dashboard' | 'tables' | 'mindmaps' | 'quiz' | 'studio' | 'glossary' | 'study' | 'reference';
+    tab: 'hub' | 'dashboard' | 'module' | 'tables' | 'mindmaps' | 'quiz' | 'studio' | 'glossary' | 'study' | 'reference';
     trackId?: string;
     moduleId?: string;
     screenId?: string;
@@ -68,4 +82,6 @@ export interface UserProgressState {
     preferredModel: string;
   };
   decisionStudy?: DecisionStudyProgress;
+  /** Per-track isolated progress snapshots so future tracks (CCA, CCF, CCP) keep independent readiness & streaks */
+  progressByTrack?: Record<string, TrackProgressSnapshot>;
 }
