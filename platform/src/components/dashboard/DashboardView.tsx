@@ -4,6 +4,7 @@ import {
   Award,
   CheckCircle2,
   Compass,
+  Gamepad2,
   GraduationCap,
   Layers,
   Lock,
@@ -26,7 +27,7 @@ interface DashboardViewProps {
   labs: PracticeLab[];
   tables: ReferenceTableEntry[];
   progress: UserProgressState;
-  onOpenModuleTables: (moduleId: string, mode?: 'browse' | 'flashcards' | 'quiz') => void;
+  onOpenModuleTables: (moduleId: string, mode?: 'browse' | 'flashcards' | 'quiz' | 'match') => void;
   onOpenModuleMindMaps: (moduleId: string) => void;
   onOpenModuleDiagnostic: (moduleId: string) => void;
   onOpenModuleQuiz: (moduleId: string) => void;
@@ -239,6 +240,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
           <button
             type="button"
+            onClick={() => onOpenModuleTables('all', 'match')}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-[var(--accent-amber)]/40 bg-[var(--accent-amber-soft)]/65 hover:bg-[var(--accent-amber-soft)] text-[var(--accent-amber)] text-sm font-semibold transition-colors cursor-pointer"
+          >
+            <Gamepad2 className="w-4 h-4" />
+            Play Match Game
+          </button>
+
+          <button
+            type="button"
             onClick={() => onOpenStudioLab(progress.lastRoute.labId || 'lab-01')}
             className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#18181B] hover:bg-[#27272A] text-[#F4F3EE] text-sm font-semibold border border-zinc-700 transition-colors cursor-pointer"
           >
@@ -430,6 +440,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       >
                         <Layers className="w-3.5 h-3.5" />
                         Flashcards
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => onOpenModuleTables(mod.id, 'match')}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg border border-[var(--accent-amber)]/35 bg-[var(--accent-amber-soft)]/60 hover:bg-[var(--accent-amber-soft)] text-[var(--accent-amber)] text-xs font-semibold transition-colors cursor-pointer"
+                      >
+                        <Gamepad2 className="w-3.5 h-3.5" />
+                        Match Game
                       </button>
 
                       <button

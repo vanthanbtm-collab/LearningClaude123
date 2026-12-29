@@ -132,6 +132,113 @@ function buildRowExplanation(
   return examTip ? `${summary} — Exam Rule: ${examTip}` : summary;
 }
 
+export interface DecisionMatchPair {
+  id: string;
+  keyText: string;
+  definitionText: string;
+}
+
+export interface DecisionMatchRound {
+  tableId: string;
+  tableTitle: string;
+  moduleId: string;
+  screenId: string;
+  topicCluster: string;
+  keyHeader: string;
+  definitionHeader: string;
+  columnIndex: number;
+  availableColumns: { index: number; header: string }[];
+  pairs: DecisionMatchPair[];
+  examTip?: string;
+}
+
+/**
+ * Builds an Arrange & Match game round for a single Decision Table against a chosen definition column.
+ * Guarantees unique non-empty keys and unique non-empty definitions so every pair is unambiguous.
+ */
+export function buildMatchRoundForTable(
+  table: ReferenceTableEntry,
+  preferredColIndex?: number
+): DecisionMatchRound | null {
+  if (table.rows.length < 2 || table.headers.length < 2) return null;
+
+  const availableColumns: { index: number; header: string }[] = [];
+  for (let c = 1; c < table.headers.length; c++) {
+    const distinctDefs = new Set(
+      table.rows.map((r) => cleanCell(r[c]).toLowerCase()).filter((v) => v.length > 0)
+    );
+    if (distinctDefs.size >= 2) {
+      availableColumns.push({
+        index: c,
+        header: cleanCell(table.headers[c]) || `Column ${c + 1}`,
+      });
+    }
+  }
+  if (availableColumns.length === 0) return null;
+
+  // Choose preferred column if valid, else prioritize the cue column
+  let chosenCol = availableColumns[0].index;
+  if (
+    preferredColIndex !== undefined &&
+    availableColumns.some((col) => col.index === preferredColIndex)
+  ) {
+    chosenCol = preferredColIndex;
+  } else {
+    const cueCol = pickCueColumnIndex(table.headers, table.rows[0]);
+    if (availableColumns.some((col) => col.index === cueCol)) {
+      chosenCol = cueCol;
+    }
+  }
+
+  const seenKeys = new Set<string>();
+  const seenDefs = new Set<string>();
+  const pairs: DecisionMatchPair[] = [];
+
+  for (let rIdx = 0; rIdx < table.rows.length; rIdx++) {
+    const keyText = cleanCell(table.rows[rIdx][0]);
+    const definitionText = cleanCell(table.rows[rIdx][chosenCol]);
+    if (!keyText || !definitionText) continue;
+    const normK = keyText.toLowerCase();
+    const normD = definitionText.toLowerCase();
+    if (seenKeys.has(normK) || seenDefs.has(normD)) continue;
+    seenKeys.add(normK);
+    seenDefs.add(normD);
+    pairs.push({
+      id: `${table.id}-c${chosenCol}-r${rIdx}`,
+      keyText,
+      definitionText,
+    });
+  }
+
+  if (pairs.length < 2) return null;
+
+  return {
+    tableId: table.id,
+    tableTitle: table.title,
+    moduleId: table.moduleId,
+    screenId: table.screenId,
+    topicCluster: table.topicCluster,
+    keyHeader: cleanCell(table.headers[0]) || 'Item',
+    definitionHeader: cleanCell(table.headers[chosenCol]) || 'Definition',
+    columnIndex: chosenCol,
+    availableColumns,
+    pairs,
+    examTip: table.examTip,
+  };
+}
+
+/**
+ * Generates Arrange & Match rounds across all playable Decision Tables.
+ */
+export function buildMatchRounds(tables: ReferenceTableEntry[]): DecisionMatchRound[] {
+  const rounds: DecisionMatchRound[] = [];
+  for (const tbl of tables) {
+    const round = buildMatchRoundForTable(tbl);
+    if (round) rounds.push(round);
+  }
+  return rounds;
+}
+
 /**
  * Generates 1 Whole-Table Flashcard per Decision Table:
  * Front = Table title, topic, column headers & optional row-key hints;

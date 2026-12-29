@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowUpRight,
+  Gamepad2,
   GraduationCap,
   Layers,
   Lightbulb,
@@ -14,6 +15,7 @@ import { CHAPTER_MINDMAPS } from '../../data/mindmaps';
 import { getSimpleEnglishForTerm } from '../../utils/keywords';
 import {
   buildDecisionFlashcards,
+  buildMatchRounds,
   buildMatrixDrillQuestions,
   buildScenarioDrillQuestions,
 } from '../../utils/decision-study';
@@ -23,6 +25,7 @@ import { InteractiveMindMap } from '../shared/InteractiveMindMap';
 import { AutoKeywordText } from '../shared/KeywordHighlight';
 import { DecisionTableCard } from '../shared/DecisionTableCard';
 import { DecisionTableTrainer } from '../shared/DecisionTableTrainer';
+import { DecisionMatchGame } from '../shared/DecisionMatchGame';
 
 interface ReferenceLibraryViewProps {
   activeSection: 'tables' | 'mindmaps' | 'glossary';
@@ -32,11 +35,12 @@ interface ReferenceLibraryViewProps {
   decisionStudy?: DecisionStudyProgress;
   initialSearch?: string;
   initialModuleFilter?: string;
-  initialTableStudyMode?: 'browse' | 'flashcards' | 'quiz';
+  initialTableStudyMode?: 'browse' | 'flashcards' | 'quiz' | 'match';
   targetTableId?: string | null;
   navigationTick?: number;
   onMarkDecisionCard: (cardId: string, status: 'mastered' | 'review') => void;
   onRecordDecisionDrill: (drillId: string, isCorrect: boolean, currentStreak: number) => void;
+  onRecordDecisionMatchWin: (tableId: string, elapsedMs: number) => void;
   onJumpToTable: (moduleId: string, screenId: string) => void;
 }
 
@@ -61,10 +65,11 @@ export const ReferenceLibraryView: React.FC<ReferenceLibraryViewProps> = ({
   navigationTick = 0,
   onMarkDecisionCard,
   onRecordDecisionDrill,
+  onRecordDecisionMatchWin,
   onJumpToTable,
 }) => {
   const [mindMapSubTab, setMindMapSubTab] = useState<'sections' | 'posters' | 'all'>('sections');
-  const [tableStudyMode, setTableStudyMode] = useState<'browse' | 'flashcards' | 'quiz'>(
+  const [tableStudyMode, setTableStudyMode] = useState<'browse' | 'flashcards' | 'quiz' | 'match'>(
     initialTableStudyMode
   );
   const [focusedTable, setFocusedTable] = useState<ReferenceTableEntry | null>(null);
@@ -202,6 +207,11 @@ export const ReferenceLibraryView: React.FC<ReferenceLibraryViewProps> = ({
     () =>
       buildScenarioDrillQuestions(filteredTables).length +
       buildMatrixDrillQuestions(filteredTables, 'reverse').length,
+    [filteredTables]
+  );
+
+  const filteredMatchCount = useMemo(
+    () => buildMatchRounds(filteredTables).length,
     [filteredTables]
   );
 
@@ -482,6 +492,18 @@ export const ReferenceLibraryView: React.FC<ReferenceLibraryViewProps> = ({
                   <GraduationCap className="w-3.5 h-3.5" />
                   Multiple-Choice Quiz ({filteredQuizCount})
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setTableStudyMode('match')}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                    tableStudyMode === 'match'
+                      ? 'bg-[var(--bg-surface)] text-[var(--accent-terracotta)] shadow-xs'
+                      : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
+                  }`}
+                >
+                  <Gamepad2 className="w-3.5 h-3.5" />
+                  Match Game ({filteredMatchCount})
+                </button>
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
@@ -528,7 +550,15 @@ export const ReferenceLibraryView: React.FC<ReferenceLibraryViewProps> = ({
             )}
           </div>
 
-          {tableStudyMode !== 'browse' ? (
+          {tableStudyMode === 'match' ? (
+            <DecisionMatchGame
+              tables={filteredTables}
+              focusedTable={focusedTable}
+              onClearFocusTable={() => setFocusedTable(null)}
+              decisionStudy={decisionStudy}
+              onRecordMatchWin={onRecordDecisionMatchWin}
+            />
+          ) : tableStudyMode !== 'browse' ? (
             <DecisionTableTrainer
               mode={tableStudyMode}
               tables={filteredTables}
@@ -557,6 +587,11 @@ export const ReferenceLibraryView: React.FC<ReferenceLibraryViewProps> = ({
                 onPracticeQuiz={(t) => {
                   setFocusedTable(t);
                   setTableStudyMode('quiz');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                onPracticeMatch={(t) => {
+                  setFocusedTable(t);
+                  setTableStudyMode('match');
                   window.scrollTo({ top: 0, behavior: 'smooth' });
                 }}
               />

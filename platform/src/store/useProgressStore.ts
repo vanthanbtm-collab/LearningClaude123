@@ -9,6 +9,8 @@ const DEFAULT_DECISION_STUDY: DecisionStudyProgress = {
   cardStatusById: {},
   drillById: {},
   bestStreak: 0,
+  matchBestTimeMsByTableId: {},
+  matchWinsCount: 0,
 };
 
 const DEFAULT_STATE: UserProgressState = {
@@ -393,6 +395,25 @@ export function useProgressStore() {
     []
   );
 
+  const recordDecisionMatchWin = useCallback((tableId: string, elapsedMs: number) => {
+    setState((prev) => {
+      const current = prev.decisionStudy ?? DEFAULT_DECISION_STUDY;
+      const prevBest = current.matchBestTimeMsByTableId?.[tableId];
+      const nextBest = prevBest === undefined ? elapsedMs : Math.min(prevBest, elapsedMs);
+      return {
+        ...prev,
+        decisionStudy: {
+          ...current,
+          matchWinsCount: (current.matchWinsCount ?? 0) + 1,
+          matchBestTimeMsByTableId: {
+            ...(current.matchBestTimeMsByTableId ?? {}),
+            [tableId]: nextBest,
+          },
+        },
+      };
+    });
+  }, []);
+
   const resetDecisionStudyProgress = useCallback(() => {
     setState((prev) => ({
       ...prev,
@@ -452,6 +473,7 @@ export function useProgressStore() {
     setLiveApiEnabled,
     markDecisionCard,
     recordDecisionDrillAttempt,
+    recordDecisionMatchWin,
     resetDecisionStudyProgress,
     exportProgressJson,
     importProgressJson,

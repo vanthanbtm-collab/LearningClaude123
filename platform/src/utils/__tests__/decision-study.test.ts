@@ -3,6 +3,8 @@ import { ALL_DECISION_TABLES } from '../../data/decision-tables';
 import type { ReferenceTableEntry } from '../../types/curriculum';
 import {
   buildDecisionFlashcards,
+  buildMatchRoundForTable,
+  buildMatchRounds,
   buildMatrixDrillQuestions,
   buildScenarioDrillQuestions,
   buildWholeTableFlashcards,
@@ -92,6 +94,29 @@ describe('Decision Table Active-Recall Generators (Flashcards & MCQs)', () => {
       // Verify deterministic shuffle distributes correct answers evenly (no position > 40%)
       const maxShare = Math.max(...Object.values(answerPosCounts)) / qs.length;
       expect(maxShare, `Answer bias detected in ${direction}: ${JSON.stringify(answerPosCounts)}`).toBeLessThanOrEqual(0.4);
+    }
+  });
+
+  it('generates unambiguous Arrange & Match rounds across all 53 Decision Tables with selectable columns', () => {
+    const rounds = buildMatchRounds(allTables);
+    expect(rounds.length).toBe(allTables.length);
+
+    for (const r of rounds) {
+      expect(r.pairs.length).toBeGreaterThanOrEqual(2);
+      expect(r.availableColumns.length).toBeGreaterThanOrEqual(1);
+      const keys = new Set(r.pairs.map((p) => p.keyText.toLowerCase()));
+      const defs = new Set(r.pairs.map((p) => p.definitionText.toLowerCase()));
+      expect(keys.size).toBe(r.pairs.length);
+      expect(defs.size).toBe(r.pairs.length);
+
+      // Verify switching to another available column also produces a valid round
+      if (r.availableColumns.length > 1) {
+        const tbl = allTables.find((t) => t.id === r.tableId)!;
+        const altCol = r.availableColumns.find((c) => c.index !== r.columnIndex)!;
+        const altRound = buildMatchRoundForTable(tbl, altCol.index);
+        expect(altRound).not.toBeNull();
+        expect(altRound!.columnIndex).toBe(altCol.index);
+      }
     }
   });
 

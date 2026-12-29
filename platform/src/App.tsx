@@ -63,7 +63,7 @@ export function App() {
   const [autoStartDiagnosticModule, setAutoStartDiagnosticModule] = useState<string | null>(null);
   const [referenceSearch, setReferenceSearch] = useState<string>('');
   const [referenceModuleFilter, setReferenceModuleFilter] = useState<string>('all');
-  const [tableStudyMode, setTableStudyMode] = useState<'browse' | 'flashcards' | 'quiz'>('browse');
+  const [tableStudyMode, setTableStudyMode] = useState<'browse' | 'flashcards' | 'quiz' | 'match'>('browse');
   const [targetTableId, setTargetTableId] = useState<string | null>(null);
   const [navTick, setNavTick] = useState<number>(0);
   const [searchOpen, setSearchOpen] = useState<boolean>(false);
@@ -97,7 +97,7 @@ export function App() {
 
   const openModuleTables = (
     moduleId: string,
-    mode: 'browse' | 'flashcards' | 'quiz' = 'browse',
+    mode: 'browse' | 'flashcards' | 'quiz' | 'match' = 'browse',
     screenOrTableId?: string
   ) => {
     setReferenceSearch('');
@@ -270,6 +270,7 @@ export function App() {
               navigationTick={navTick}
               onMarkDecisionCard={store.markDecisionCard}
               onRecordDecisionDrill={store.recordDecisionDrillAttempt}
+              onRecordDecisionMatchWin={store.recordDecisionMatchWin}
               onJumpToTable={(modId, scrId) => openModuleTables(modId, 'browse', scrId)}
             />
           )}

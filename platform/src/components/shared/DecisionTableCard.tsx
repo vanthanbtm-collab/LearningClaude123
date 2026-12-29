@@ -9,6 +9,7 @@ import {
   Compass,
   Eye,
   EyeOff,
+  Gamepad2,
   GraduationCap,
   Layers,
   Lightbulb,
@@ -375,6 +376,7 @@ interface DecisionTableCardProps {
   onJumpToLesson?: (moduleId: string, screenId: string) => void;
   onPracticeFlashcards?: (table: ReferenceTableEntry) => void;
   onPracticeQuiz?: (table: ReferenceTableEntry) => void;
+  onPracticeMatch?: (table: ReferenceTableEntry) => void;
   actionLabel?: string;
   anchorPrefix?: string;
   highlightBadge?: string;
@@ -385,6 +387,7 @@ export const DecisionTableCard: React.FC<DecisionTableCardProps> = ({
   onJumpToLesson,
   onPracticeFlashcards,
   onPracticeQuiz,
+  onPracticeMatch,
   actionLabel = 'View Decision Table',
   anchorPrefix = 'tbl-',
   highlightBadge,
@@ -503,6 +506,18 @@ export const DecisionTableCard: React.FC<DecisionTableCardProps> = ({
             >
               <GraduationCap className="w-3 h-3" />
               Quiz
+            </button>
+          )}
+
+          {onPracticeMatch && table.rows.length >= 2 && (
+            <button
+              type="button"
+              onClick={() => onPracticeMatch(table)}
+              title="Play Arrange & Match game on this decision table"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--accent-terracotta)]/50 text-[11px] font-medium text-[var(--ink-secondary)] hover:text-[var(--accent-terracotta)] transition-colors cursor-pointer"
+            >
+              <Gamepad2 className="w-3 h-3" />
+              Match
             </button>
           )}
 

@@ -31,6 +31,8 @@ export interface DecisionStudyProgress {
   cardStatusById: Record<string, 'mastered' | 'review'>;
   drillById: Record<string, DecisionDrillProgress>;
   bestStreak: number;
+  matchBestTimeMsByTableId?: Record<string, number>;
+  matchWinsCount?: number;
 }
 
 export interface UserProgressState {
