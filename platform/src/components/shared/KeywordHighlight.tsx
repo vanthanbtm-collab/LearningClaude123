@@ -183,21 +183,46 @@ export const KeywordMark: React.FC<{
 };
 
 /**
- * Renders plain text with automatic role-coded highlighting + hover explanations
- * whenever global Auto-Highlight Keywords mode is enabled.
+ * Renders text with crisp inline `code` monospace chips AND automatic role-coded
+ * keyword highlighting + hover explanations whenever Auto-Highlight Keywords mode is enabled.
  */
 export const AutoKeywordText: React.FC<{ text: string }> = ({ text }) => {
   const { enabled, depth } = useKeywordHighlight();
-  if (!enabled || !text) return <>{text}</>;
+  if (!text) return null;
 
-  const segments = segmentTextWithKeywords(text, depth);
+  const renderProseChunk = (chunk: string, keyPrefix: string) => {
+    if (!enabled) return <React.Fragment key={keyPrefix}>{chunk}</React.Fragment>;
+    const segments = segmentTextWithKeywords(chunk, depth);
+    return (
+      <React.Fragment key={keyPrefix}>
+        {segments.map((seg, i) =>
+          seg.keyword ? (
+            <KeywordMark key={`${keyPrefix}-${i}`} keyword={seg.keyword} text={seg.text} />
+          ) : (
+            <React.Fragment key={`${keyPrefix}-${i}`}>{seg.text}</React.Fragment>
+          )
+        )}
+      </React.Fragment>
+    );
+  };
+
+  if (!text.includes('`')) {
+    return <>{renderProseChunk(text, 'p0')}</>;
+  }
+
+  const parts = text.split(/(`[^`]+`)/g);
   return (
     <>
-      {segments.map((seg, i) =>
-        seg.keyword ? (
-          <KeywordMark key={i} keyword={seg.keyword} text={seg.text} />
+      {parts.map((part, idx) =>
+        part.startsWith('`') && part.endsWith('`') && part.length > 2 ? (
+          <code
+            key={`code-${idx}`}
+            className="font-mono-code text-[0.86em] font-medium px-1.5 py-0.5 mx-0.5 rounded-md bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-[var(--ink-primary)] align-baseline"
+          >
+            {part.slice(1, -1)}
+          </code>
         ) : (
-          <React.Fragment key={i}>{seg.text}</React.Fragment>
+          renderProseChunk(part, `p${idx}`)
         )
       )}
     </>

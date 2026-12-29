@@ -177,11 +177,11 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 backdrop-blur-xs pt-[10vh] px-4"
+      className="fixed inset-0 z-[9998] flex items-start justify-center bg-black/60 backdrop-blur-sm pt-[10vh] px-4"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-2xl rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)] shadow-2xl overflow-hidden"
+        className="w-full max-w-2xl rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)] shadow-2xl overflow-hidden animate-[cardReveal_140ms_ease-out]"
         onClick={(e) => e.stopPropagation()}
         onKeyDown={handleKeyDown}
       >

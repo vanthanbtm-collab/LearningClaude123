@@ -1,26 +1,19 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import type { ReferenceTableEntry } from './types/curriculum';
-import { COURSE_MODULES } from './data/modules';
-import { ORIGINAL_GLOSSARY } from './data/glossary-original';
-import { ALL_QUIZZES } from './data/quizzes';
-import { ALL_LABS } from './data/labs';
-import { ALL_DECISION_TABLES } from './data/decision-tables';
+import { CERTIFICATION_TRACKS } from './data/tracks';
+import { getTrackBundle } from './data/track-registry';
 import { useProgressStore } from './store/useProgressStore';
 import { TopNav, type NavTab } from './components/layout/TopNav';
 import { CommandPalette } from './components/layout/CommandPalette';
+import { HubHomeView } from './components/hub/HubHomeView';
 import { DashboardView } from './components/dashboard/DashboardView';
 import { QuizHubView } from './components/quiz/QuizHubView';
 import { StudioView } from './components/studio/StudioView';
 import { ReferenceLibraryView } from './components/reference/ReferenceLibraryView';
 import { KeywordHighlightProvider } from './components/shared/KeywordHighlight';
 
-const MODULE_ORDER: Record<string, number> = { m1: 1, m2: 2, m3: 3, m4: 4, m5: 5 };
-const tables: ReferenceTableEntry[] = [...ALL_DECISION_TABLES].sort((a, b) => {
-  return (MODULE_ORDER[a.moduleId] ?? 99) - (MODULE_ORDER[b.moduleId] ?? 99);
-});
-
 function normalizeSavedTab(rawTab: string | undefined): NavTab {
   if (
+    rawTab === 'hub' ||
     rawTab === 'dashboard' ||
     rawTab === 'tables' ||
     rawTab === 'mindmaps' ||
@@ -31,31 +24,12 @@ function normalizeSavedTab(rawTab: string | undefined): NavTab {
     return rawTab;
   }
   if (rawTab === 'study' || rawTab === 'reference') return 'tables';
-  return 'dashboard';
-}
-
-function resolveBestTableForScreen(moduleId: string, screenId?: string): string | null {
-  const modTables = tables.filter((t) => t.moduleId === moduleId);
-  if (modTables.length === 0) return null;
-  if (screenId) {
-    const exactId = modTables.find((t) => t.id === screenId);
-    if (exactId) return exactId.id;
-    const exactScreen = modTables.find((t) => t.screenId === screenId);
-    if (exactScreen) return exactScreen.id;
-    const mod = COURSE_MODULES.find((m) => m.id === moduleId);
-    const scr = mod?.screens.find((s) => s.id === screenId);
-    if (scr) {
-      const sameCluster = modTables.find(
-        (t) => t.topicCluster.toLowerCase() === scr.topicCluster.toLowerCase()
-      );
-      if (sameCluster) return sameCluster.id;
-    }
-  }
-  return modTables[0].id;
+  return 'hub';
 }
 
 export function App() {
   const store = useProgressStore();
+  const [activeTrackId, setActiveTrackId] = useState<string>(store.state.lastRoute.trackId ?? 'ccdv-f');
   const [activeTab, setActiveTab] = useState<NavTab>(normalizeSavedTab(store.state.lastRoute.tab));
   const [activeLabId, setActiveLabId] = useState<string>(store.state.lastRoute.labId ?? 'lab-01');
   const [quizModuleFilter, setQuizModuleFilter] = useState<string>('all');
@@ -67,6 +41,29 @@ export function App() {
   const [targetTableId, setTargetTableId] = useState<string | null>(null);
   const [navTick, setNavTick] = useState<number>(0);
   const [searchOpen, setSearchOpen] = useState<boolean>(false);
+
+  const activeBundle = useMemo(() => getTrackBundle(activeTrackId), [activeTrackId]);
+  const { track: activeTrack, modules, tables, quizzes, labs, glossary } = activeBundle;
+
+  const resolveBestTableForScreen = (moduleId: string, screenId?: string): string | null => {
+    const modTables = tables.filter((t) => t.moduleId === moduleId);
+    if (modTables.length === 0) return null;
+    if (screenId) {
+      const exactId = modTables.find((t) => t.id === screenId);
+      if (exactId) return exactId.id;
+      const exactScreen = modTables.find((t) => t.screenId === screenId);
+      if (exactScreen) return exactScreen.id;
+      const mod = modules.find((m) => m.id === moduleId);
+      const scr = mod?.screens.find((s) => s.id === screenId);
+      if (scr) {
+        const sameCluster = modTables.find(
+          (t) => t.topicCluster.toLowerCase() === scr.topicCluster.toLowerCase()
+        );
+        if (sameCluster) return sameCluster.id;
+      }
+    }
+    return modTables[0].id;
+  };
 
   // Global Ctrl+K / Cmd+K search shortcut
   useEffect(() => {
@@ -91,7 +88,34 @@ export function App() {
       setNavTick((n) => n + 1);
     }
     setActiveTab(tab);
-    store.setLastRoute({ tab });
+    store.setLastRoute({ tab, trackId: activeTrackId });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const openHubHome = () => {
+    setAutoStartMock(false);
+    setAutoStartDiagnosticModule(null);
+    setActiveTab('hub');
+    store.setLastRoute({ tab: 'hub', trackId: activeTrackId });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const enterTrack = (
+    trackId: string,
+    tab: 'dashboard' | 'tables' | 'mindmaps' | 'quiz' | 'studio' | 'glossary' = 'dashboard',
+    opts?: { moduleId?: string; tableMode?: 'browse' | 'flashcards' | 'quiz' | 'match'; startMock?: boolean }
+  ) => {
+    setActiveTrackId(trackId);
+    setAutoStartMock(Boolean(opts?.startMock));
+    setAutoStartDiagnosticModule(null);
+    setReferenceSearch('');
+    setReferenceModuleFilter(opts?.moduleId ?? 'all');
+    setTableStudyMode(opts?.tableMode ?? 'browse');
+    setTargetTableId(null);
+    setQuizModuleFilter(opts?.moduleId ?? 'all');
+    setNavTick((n) => n + 1);
+    setActiveTab(tab);
+    store.setLastRoute({ tab, trackId });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -108,7 +132,7 @@ export function App() {
     );
     setNavTick((n) => n + 1);
     setActiveTab('tables');
-    store.setLastRoute({ tab: 'tables', moduleId });
+    store.setLastRoute({ tab: 'tables', trackId: activeTrackId, moduleId });
     if (!screenOrTableId) {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
@@ -120,7 +144,7 @@ export function App() {
     setTargetTableId(null);
     setNavTick((n) => n + 1);
     setActiveTab('mindmaps');
-    store.setLastRoute({ tab: 'mindmaps', moduleId });
+    store.setLastRoute({ tab: 'mindmaps', trackId: activeTrackId, moduleId });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -130,14 +154,14 @@ export function App() {
     setTargetTableId(null);
     setNavTick((n) => n + 1);
     setActiveTab('glossary');
-    store.setLastRoute({ tab: 'glossary' });
+    store.setLastRoute({ tab: 'glossary', trackId: activeTrackId });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const openLab = (labId: string) => {
     setActiveLabId(labId);
     setActiveTab('studio');
-    store.setLastRoute({ tab: 'studio', labId });
+    store.setLastRoute({ tab: 'studio', trackId: activeTrackId, labId });
   };
 
   const openModuleQuiz = (moduleId: string) => {
@@ -145,7 +169,7 @@ export function App() {
     setAutoStartMock(false);
     setAutoStartDiagnosticModule(null);
     setActiveTab('quiz');
-    store.setLastRoute({ tab: 'quiz', moduleId });
+    store.setLastRoute({ tab: 'quiz', trackId: activeTrackId, moduleId });
   };
 
   const openModuleDiagnostic = (moduleId: string) => {
@@ -153,7 +177,7 @@ export function App() {
     setAutoStartMock(false);
     setAutoStartDiagnosticModule(moduleId);
     setActiveTab('quiz');
-    store.setLastRoute({ tab: 'quiz', moduleId });
+    store.setLastRoute({ tab: 'quiz', trackId: activeTrackId, moduleId });
   };
 
   const openMockExam = () => {
@@ -161,20 +185,22 @@ export function App() {
     setAutoStartDiagnosticModule(null);
     setAutoStartMock(true);
     setActiveTab('quiz');
-    store.setLastRoute({ tab: 'quiz' });
+    store.setLastRoute({ tab: 'quiz', trackId: activeTrackId });
   };
 
   const overallCompletionPct = useMemo(() => {
     const cardStatus = store.state.decisionStudy?.cardStatusById ?? {};
     const masteredTables = tables.filter((t) => cardStatus[`tblfc-${t.id}`] === 'mastered').length;
     const tableRatio = masteredTables / Math.max(1, tables.length);
-    const quizMastered = ALL_QUIZZES.filter(
+    const quizMastered = quizzes.filter(
       (q) => (store.state.quizzes.byQuestionId[q.id]?.correctCount ?? 0) > 0
     ).length;
-    const quizRatio = quizMastered / Math.max(1, ALL_QUIZZES.length);
-    const labRatio = store.state.labs.completedLabIds.length / Math.max(1, ALL_LABS.length);
+    const quizRatio = quizMastered / Math.max(1, quizzes.length);
+    const labRatio =
+      labs.filter((l) => store.state.labs.completedLabIds.includes(l.id)).length /
+      Math.max(1, labs.length);
     return Math.round(((tableRatio + quizRatio + labRatio) / 3) * 100);
-  }, [store.state]);
+  }, [store.state, tables, quizzes, labs]);
 
   const autoHighlightKeywords = Boolean(store.state.reading.autoHighlightKeywords);
   const keywordHighlightDepth = store.state.reading.keywordHighlightDepth ?? 'all';
@@ -189,7 +215,11 @@ export function App() {
       <div className="min-h-screen flex flex-col bg-[var(--bg-canvas)] text-[var(--ink-primary)]">
         <TopNav
           activeTab={activeTab}
+          activeTrack={activeTrack}
+          tracks={CERTIFICATION_TRACKS}
           onChangeTab={navigateTab}
+          onOpenHub={openHubHome}
+          onSelectTrack={(trackId) => enterTrack(trackId, 'dashboard')}
           onOpenSearch={() => setSearchOpen(true)}
           theme={store.state.theme}
           onToggleTheme={store.toggleTheme}
@@ -201,14 +231,24 @@ export function App() {
           onResetProgress={store.resetAllProgress}
         />
 
-        <div className="flex-1">
+        <main key={`${activeTrackId}-${activeTab}`} className="flex-1 animate-[cardReveal_180ms_ease-out]">
+          {activeTab === 'hub' && (
+            <HubHomeView
+              tracks={CERTIFICATION_TRACKS}
+              progress={store.state}
+              onEnterTrack={enterTrack}
+            />
+          )}
+
           {activeTab === 'dashboard' && (
             <DashboardView
-              modules={COURSE_MODULES}
-              questions={ALL_QUIZZES}
-              labs={ALL_LABS}
+              track={activeTrack}
+              modules={modules}
+              questions={quizzes}
+              labs={labs}
               tables={tables}
               progress={store.state}
+              onBackToHub={openHubHome}
               onOpenModuleTables={(modId, mode) => openModuleTables(modId, mode)}
               onOpenModuleMindMaps={openModuleMindMaps}
               onOpenModuleDiagnostic={openModuleDiagnostic}
@@ -220,8 +260,8 @@ export function App() {
 
           {activeTab === 'quiz' && (
             <QuizHubView
-              modules={COURSE_MODULES}
-              questions={ALL_QUIZZES}
+              modules={modules}
+              questions={quizzes}
               progress={store.state}
               initialModuleFilter={quizModuleFilter}
               autoStartMock={autoStartMock}
@@ -237,7 +277,7 @@ export function App() {
 
           {activeTab === 'studio' && (
             <StudioView
-              labs={ALL_LABS}
+              labs={labs}
               activeLabId={activeLabId}
               completedLabIds={store.state.labs.completedLabIds}
               savedFileOverrides={store.state.labs.fileOverridesByLabId}
@@ -245,7 +285,7 @@ export function App() {
               liveApiEnabled={store.state.studio.liveApiEnabled}
               onSelectLab={(id) => {
                 setActiveLabId(id);
-                store.setLastRoute({ labId: id });
+                store.setLastRoute({ labId: id, trackId: activeTrackId });
               }}
               onSaveLabFiles={store.saveLabFiles}
               onResetLabFiles={store.resetLabFiles}
@@ -259,8 +299,8 @@ export function App() {
           {(activeTab === 'tables' || activeTab === 'mindmaps' || activeTab === 'glossary') && (
             <ReferenceLibraryView
               activeSection={activeTab}
-              modules={COURSE_MODULES}
-              glossary={ORIGINAL_GLOSSARY}
+              modules={modules}
+              glossary={glossary}
               tables={tables}
               decisionStudy={store.state.decisionStudy}
               initialSearch={referenceSearch}
@@ -274,16 +314,63 @@ export function App() {
               onJumpToTable={(modId, scrId) => openModuleTables(modId, 'browse', scrId)}
             />
           )}
-        </div>
+        </main>
+
+        {activeTab !== 'studio' && (
+          <footer className="border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]/70 mt-10">
+            <div className="max-w-6xl mx-auto px-4 sm:px-6 py-5 flex flex-wrap items-center justify-between gap-3 text-xs text-[var(--ink-muted)]">
+              <div className="flex items-center gap-2">
+                <span className="w-5 h-5 rounded-md bg-[#D97757] text-white inline-flex items-center justify-center font-mono-code font-bold text-[10px]">
+                  ✻
+                </span>
+                <span className="font-semibold text-[var(--ink-primary)]">Claude Cert Mastery</span>
+                <span>·</span>
+                <span>
+                  {activeTab === 'hub'
+                    ? `Multi-Exam Certification Hub (${CERTIFICATION_TRACKS.length} Tracks)`
+                    : `${activeTrack.code} Active-Recall Suite (${tables.length} matrices · ${quizzes.length} Qs · ${labs.length} labs)`}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={openHubHome}
+                  className="hover:text-[var(--accent-terracotta)] transition-colors cursor-pointer"
+                >
+                  All Certifications
+                </button>
+                <span>·</span>
+                <button
+                  type="button"
+                  onClick={() => setSearchOpen(true)}
+                  className="inline-flex items-center gap-1.5 hover:text-[var(--ink-primary)] transition-colors cursor-pointer"
+                >
+                  <kbd className="px-1.5 py-0.5 text-[10px] font-mono-code rounded bg-[var(--bg-subtle)] border border-[var(--border-subtle)]">
+                    Ctrl K
+                  </kbd>
+                  <span>Quick Search</span>
+                </button>
+                <span>·</span>
+                <button
+                  type="button"
+                  onClick={() => enterTrack(activeTrackId, 'mindmaps')}
+                  className="hover:text-[var(--accent-terracotta)] transition-colors cursor-pointer"
+                >
+                  Card-Style Trees
+                </button>
+              </div>
+            </div>
+          </footer>
+        )}
 
         <CommandPalette
           open={searchOpen}
           onClose={() => setSearchOpen(false)}
-          modules={COURSE_MODULES}
+          modules={modules}
           tables={tables}
-          glossary={ORIGINAL_GLOSSARY}
-          labs={ALL_LABS}
-          questions={ALL_QUIZZES}
+          glossary={glossary}
+          labs={labs}
+          questions={quizzes}
           onSelectTable={(mId, tblId) => openModuleTables(mId, 'browse', tblId)}
           onSelectMindMap={openModuleMindMaps}
           onSelectLab={openLab}

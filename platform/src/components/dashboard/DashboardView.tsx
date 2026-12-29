@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import {
+  ArrowLeft,
   ArrowRight,
   Award,
   CheckCircle2,
@@ -7,7 +8,6 @@ import {
   Gamepad2,
   GraduationCap,
   Layers,
-  Lock,
   Network,
   Sparkles,
   Table2,
@@ -17,16 +17,18 @@ import type { CourseModule, ReferenceTableEntry } from '../../types/curriculum';
 import type { QuizQuestion } from '../../types/quiz';
 import type { PracticeLab } from '../../types/studio';
 import type { UserProgressState } from '../../types/progress';
-import { ACTIVE_TRACK, CERTIFICATION_TRACKS, type CertificationTrack } from '../../data/tracks';
+import type { CertificationTrack } from '../../data/tracks';
 import { buildSectionMindMaps } from '../../utils/mindmap-builder';
 import { AutoKeywordText } from '../shared/KeywordHighlight';
 
 interface DashboardViewProps {
+  track: CertificationTrack;
   modules: CourseModule[];
   questions: QuizQuestion[];
   labs: PracticeLab[];
   tables: ReferenceTableEntry[];
   progress: UserProgressState;
+  onBackToHub: () => void;
   onOpenModuleTables: (moduleId: string, mode?: 'browse' | 'flashcards' | 'quiz' | 'match') => void;
   onOpenModuleMindMaps: (moduleId: string) => void;
   onOpenModuleDiagnostic: (moduleId: string) => void;
@@ -92,11 +94,13 @@ const ModuleArtwork: React.FC<{ moduleNumber: number }> = ({ moduleNumber }) => 
 };
 
 export const DashboardView: React.FC<DashboardViewProps> = ({
+  track,
   modules,
   questions,
   labs,
   tables,
   progress,
+  onBackToHub,
   onOpenModuleTables,
   onOpenModuleMindMaps,
   onOpenModuleDiagnostic,
@@ -104,8 +108,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onOpenMockExam,
   onOpenStudioLab,
 }) => {
-  const [selectedPreviewTrack, setSelectedPreviewTrack] = useState<CertificationTrack | null>(null);
-
   const sectionMindMaps = useMemo(
     () => buildSectionMindMaps(modules, tables),
     [modules, tables]
@@ -123,236 +125,221 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const completedLabs = progress.labs.completedLabIds.length;
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-10">
-      {/* Multi-Exam Track Switcher Strip */}
-      <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="text-[11px] font-bold uppercase tracking-[0.12em] text-[var(--ink-muted)]">
-            Claude Certification Tracks · Multi-Exam Suite ({CERTIFICATION_TRACKS.length} Tracks)
-          </div>
-          <span className="text-[11px] text-[var(--ink-muted)]">
-            Track 1 active · 4 additional Claude exams ready to plug in
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-8">
+      {/* Clean Certification Breadcrumb */}
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onBackToHub}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--accent-terracotta)]/50 hover:text-[var(--accent-terracotta)] font-semibold text-[var(--ink-secondary)] transition-colors cursor-pointer"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            All Certifications
+          </button>
+          <span className="text-[var(--ink-muted)]">/</span>
+          <span className="font-mono-code font-bold text-[var(--accent-terracotta)]">
+            {track.code}
+          </span>
+          <span className="font-medium text-[var(--ink-primary)] truncate">
+            {track.shortName}
           </span>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
-          {CERTIFICATION_TRACKS.map((track) => {
-            const isActive = track.status === 'active';
-            const isPreviewed = selectedPreviewTrack?.id === track.id;
-            return (
-              <button
-                key={track.id}
-                type="button"
-                onClick={() => setSelectedPreviewTrack(isActive ? null : isPreviewed ? null : track)}
-                className={`rounded-xl border p-3 text-left transition-all cursor-pointer ${
-                  isActive
-                    ? 'border-[var(--accent-terracotta)] bg-[var(--accent-clay-soft)]/55 shadow-xs'
-                    : isPreviewed
-                      ? 'border-[var(--border-strong)] bg-[var(--bg-subtle)]'
-                      : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)]/70 hover:border-[var(--border-strong)] opacity-85 hover:opacity-100'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-1 mb-1">
-                  <span
-                    className={`font-mono-code text-[10.5px] font-bold ${
-                      isActive ? 'text-[var(--accent-terracotta)]' : 'text-[var(--ink-muted)]'
-                    }`}
-                  >
-                    {track.code}
-                  </span>
-                  {isActive ? (
-                    <span className="px-1.5 py-0.5 rounded-full bg-[var(--accent-sage-soft)] text-[var(--accent-sage)] text-[9.5px] font-bold uppercase">
-                      Active
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-[var(--bg-subtle)] text-[var(--ink-muted)] text-[9.5px] font-semibold">
-                      <Lock className="w-2.5 h-2.5" />
-                      Planned
-                    </span>
-                  )}
-                </div>
-                <div className="text-xs font-semibold text-[var(--ink-primary)] line-clamp-1">
-                  {track.shortName}
-                </div>
-              </button>
-            );
-          })}
-        </div>
-
-        {selectedPreviewTrack && (
-          <div className="p-3.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div>
-              <span className="font-mono-code font-bold text-[var(--accent-terracotta)] mr-2">
-                {selectedPreviewTrack.code}
-              </span>
-              <strong className="text-[var(--ink-primary)]">{selectedPreviewTrack.name}</strong>
-              <p className="text-[var(--ink-secondary)] mt-0.5">{selectedPreviewTrack.tagline}</p>
-            </div>
-            <span className="px-2.5 py-1 rounded-full bg-[var(--bg-subtle)] text-[var(--ink-muted)] text-[11px] font-medium shrink-0">
-              Upcoming Exam Track Slot
-            </span>
-          </div>
-        )}
-      </section>
+        <span className="text-[11px] font-mono-code text-[var(--ink-muted)]">
+          {track.examSpec}
+        </span>
+      </div>
 
       {/* Active Track Editorial Hero */}
-      <section className="relative overflow-hidden rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 sm:p-10 shadow-xs">
+      <section className="relative overflow-hidden rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] bg-dot-grid p-6 sm:p-10 shadow-xs">
         <div
           aria-hidden
-          className="pointer-events-none absolute -top-24 -right-24 w-72 h-72 rounded-full opacity-25 blur-3xl"
+          className="pointer-events-none absolute -top-24 -right-24 w-80 h-80 rounded-full opacity-20 blur-3xl"
           style={{ background: 'radial-gradient(circle, #D97757 0%, transparent 70%)' }}
         />
 
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--accent-clay-soft)] text-[var(--accent-terracotta)] text-xs font-semibold mb-4">
-          <Sparkles className="w-3.5 h-3.5" />
-          {ACTIVE_TRACK.code} · {ACTIVE_TRACK.name} ({ACTIVE_TRACK.examSpec})
-        </div>
-
-        <h1 className="font-serif-display text-4xl sm:text-5xl text-[var(--ink-primary)] tracking-[-0.02em] leading-[1.08] max-w-3xl mb-4">
-          Master Claude engineering through matrices, mind maps &amp; labs.
-        </h1>
-
-        <p className="text-base sm:text-lg text-[var(--ink-secondary)] max-w-2xl leading-relaxed mb-7">
-          Zero-fluff active-recall prep: <strong className="text-[var(--ink-primary)]">{totalTables} Decision Tables</strong> with code examples &amp; flashcards,{' '}
-          <strong className="text-[var(--ink-primary)]">{sectionMindMaps.length} Detailed Section Mind Maps</strong>,{' '}
-          <strong className="text-[var(--ink-primary)]">{totalQuestions} Exam Questions</strong>, and{' '}
-          <strong className="text-[var(--ink-primary)]">{labs.length} Claude Code Studio Labs</strong>.
-        </p>
-
-        <div className="flex flex-wrap items-center gap-3 mb-8">
-          <button
-            type="button"
-            onClick={() => onOpenModuleTables('all', 'browse')}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[var(--accent-terracotta)] hover:bg-[var(--accent-terracotta-hover)] text-white text-sm font-semibold shadow-xs transition-colors cursor-pointer"
-          >
-            <Table2 className="w-4 h-4" />
-            Study Decision Tables ({totalTables})
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onOpenModuleTables('all', 'flashcards')}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-[var(--accent-terracotta)]/40 bg-[var(--accent-clay-soft)]/60 hover:bg-[var(--accent-clay-soft)] text-[var(--accent-terracotta)] text-sm font-semibold transition-colors cursor-pointer"
-          >
-            <Layers className="w-4 h-4" />
-            Whole-Table Flashcards
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onOpenModuleTables('all', 'match')}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-[var(--accent-amber)]/40 bg-[var(--accent-amber-soft)]/65 hover:bg-[var(--accent-amber-soft)] text-[var(--accent-amber)] text-sm font-semibold transition-colors cursor-pointer"
-          >
-            <Gamepad2 className="w-4 h-4" />
-            Play Match Game
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onOpenStudioLab(progress.lastRoute.labId || 'lab-01')}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#18181B] hover:bg-[#27272A] text-[#F4F3EE] text-sm font-semibold border border-zinc-700 transition-colors cursor-pointer"
-          >
-            <Terminal className="w-4 h-4 text-[#F29D80]" />
-            Launch Code Studio
-          </button>
-
-          <button
-            type="button"
-            onClick={onOpenMockExam}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] text-[var(--ink-primary)] text-sm font-medium transition-colors cursor-pointer"
-          >
-            <Award className="w-4 h-4 text-[var(--accent-amber)]" />
-            Mock Exam (53Q / 60Q)
-          </button>
-        </div>
-
-        {/* 3-Pillar Active-Recall Readiness Strip */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/70 p-4">
-            <div className="flex items-center justify-between text-xs text-[var(--ink-muted)] mb-2">
-              <span className="inline-flex items-center gap-1.5 font-medium">
-                <Table2 className="w-3.5 h-3.5 text-[var(--accent-terracotta)]" />
-                Decision Tables Mastered
-              </span>
-              <span className="font-mono-code font-semibold text-[var(--ink-primary)]">
-                {masteredTables}/{totalTables}
-              </span>
-            </div>
-            <div className="h-2 rounded-full bg-[var(--bg-subtle)] overflow-hidden">
-              <div
-                className="h-full rounded-full bg-[var(--accent-terracotta)] transition-all duration-500"
-                style={{ width: `${Math.round((masteredTables / Math.max(1, totalTables)) * 100)}%` }}
-              />
-            </div>
-            <div className="mt-2 text-[11px] text-[var(--ink-muted)]">
-              {totalScenarios} scenario drills · {sectionMindMaps.length} section mind maps
-            </div>
+        <div className="relative z-10">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--accent-clay-soft)] border border-[var(--accent-terracotta)]/20 text-[var(--accent-terracotta)] text-xs font-semibold mb-4">
+            <Sparkles className="w-3.5 h-3.5" />
+            {track.code} · {track.name} ({track.examSpec})
           </div>
 
-          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/70 p-4">
-            <div className="flex items-center justify-between text-xs text-[var(--ink-muted)] mb-2">
-              <span className="inline-flex items-center gap-1.5 font-medium">
-                <GraduationCap className="w-3.5 h-3.5 text-[var(--accent-amber)]" />
-                Exam Quiz Mastery
-              </span>
-              <span className="font-mono-code font-semibold text-[var(--ink-primary)]">
-                {masteredQuestions}/{totalQuestions}
-              </span>
-            </div>
-            <div className="h-2 rounded-full bg-[var(--bg-subtle)] overflow-hidden">
-              <div
-                className="h-full rounded-full bg-[var(--accent-amber)] transition-all duration-500"
-                style={{ width: `${Math.round((masteredQuestions / Math.max(1, totalQuestions)) * 100)}%` }}
-              />
-            </div>
-            <div className="mt-2 text-[11px] text-[var(--ink-muted)]">
-              {progress.quizzes.mockExams.length > 0
-                ? `Best Mock Exam: ${Math.max(...progress.quizzes.mockExams.map((e) => e.scorePercent))}%`
-                : 'No timed mock exam attempted yet'}
-            </div>
+          <h1 className="font-serif-display text-4xl sm:text-5xl text-[var(--ink-primary)] tracking-[-0.02em] leading-[1.08] max-w-3xl mb-4">
+            Master Claude engineering through card trees, matrices &amp; labs.
+          </h1>
+
+          <p className="text-base sm:text-lg text-[var(--ink-secondary)] max-w-2xl leading-relaxed mb-7">
+            Zero-fluff active-recall prep: <strong className="text-[var(--ink-primary)]">{totalTables} Decision Tables</strong> with inline card trees &amp; flashcards,{' '}
+            <strong className="text-[var(--ink-primary)]">{sectionMindMaps.length} Interactive Section Trees</strong>,{' '}
+            <strong className="text-[var(--ink-primary)]">{totalQuestions} Exam Questions</strong>, and{' '}
+            <strong className="text-[var(--ink-primary)]">{labs.length} Claude Code Studio Labs</strong>.
+          </p>
+
+          <div className="flex flex-wrap items-center gap-2.5 mb-8">
+            <button
+              type="button"
+              onClick={() => onOpenModuleTables('all', 'browse')}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[var(--accent-terracotta)] hover:bg-[var(--accent-terracotta-hover)] text-white text-sm font-semibold shadow-sm transition-all cursor-pointer"
+            >
+              <Table2 className="w-4 h-4" />
+              Study Decision Tables ({totalTables})
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onOpenModuleMindMaps('all')}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] hover:border-[var(--accent-terracotta)]/50 hover:text-[var(--accent-terracotta)] text-[var(--ink-primary)] text-sm font-semibold shadow-xs transition-all cursor-pointer"
+            >
+              <Network className="w-4 h-4 text-[var(--accent-terracotta)]" />
+              Card-Tree Mind Maps
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onOpenModuleTables('all', 'flashcards')}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/90 hover:bg-[var(--bg-subtle)] text-[var(--ink-primary)] text-sm font-medium transition-colors cursor-pointer"
+            >
+              <Layers className="w-4 h-4 text-[var(--accent-terracotta)]" />
+              Flashcards
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onOpenModuleTables('all', 'match')}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-[var(--accent-amber)]/35 bg-[var(--accent-amber-soft)]/55 hover:bg-[var(--accent-amber-soft)] text-[var(--accent-amber)] text-sm font-semibold transition-colors cursor-pointer"
+            >
+              <Gamepad2 className="w-4 h-4" />
+              Match Game
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onOpenStudioLab(progress.lastRoute.labId || 'lab-01')}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#18181B] hover:bg-[#27272A] text-[#F4F3EE] text-sm font-semibold border border-zinc-700 transition-colors cursor-pointer"
+            >
+              <Terminal className="w-4 h-4 text-[#F29D80]" />
+              Code Studio
+            </button>
+
+            <button
+              type="button"
+              onClick={onOpenMockExam}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] text-[var(--ink-primary)] text-sm font-medium transition-colors cursor-pointer"
+            >
+              <Award className="w-4 h-4 text-[var(--accent-amber)]" />
+              Mock Exam
+            </button>
           </div>
 
-          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/70 p-4">
-            <div className="flex items-center justify-between text-xs text-[var(--ink-muted)] mb-2">
-              <span className="inline-flex items-center gap-1.5 font-medium">
-                <Terminal className="w-3.5 h-3.5 text-[var(--accent-sage)]" />
-                Hands-On Studio Labs
-              </span>
-              <span className="font-mono-code font-semibold text-[var(--ink-primary)]">
-                {completedLabs}/{labs.length}
-              </span>
+          {/* 3-Pillar Active-Recall Readiness Strip */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="card-tree-node rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 p-4">
+              <div className="flex items-center justify-between gap-2 text-xs text-[var(--ink-muted)] mb-2">
+                <span className="inline-flex items-center gap-1.5 font-medium truncate">
+                  <Table2 className="w-3.5 h-3.5 text-[var(--accent-terracotta)] shrink-0" />
+                  Tables Mastered
+                </span>
+                <span className="font-mono-code font-semibold text-[var(--ink-primary)] shrink-0">
+                  {masteredTables}/{totalTables}
+                </span>
+              </div>
+              <div className="h-2 rounded-full bg-[var(--bg-subtle)] overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-[var(--accent-terracotta)] transition-all duration-500"
+                  style={{ width: `${Math.round((masteredTables / Math.max(1, totalTables)) * 100)}%` }}
+                />
+              </div>
+              <div className="mt-2 text-[11px] text-[var(--ink-muted)]">
+                {totalScenarios} scenario drills · {sectionMindMaps.length} section trees
+              </div>
             </div>
-            <div className="h-2 rounded-full bg-[var(--bg-subtle)] overflow-hidden">
-              <div
-                className="h-full rounded-full bg-[var(--accent-sage)] transition-all duration-500"
-                style={{ width: `${Math.round((completedLabs / Math.max(1, labs.length)) * 100)}%` }}
-              />
+
+            <div className="card-tree-node rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 p-4">
+              <div className="flex items-center justify-between text-xs text-[var(--ink-muted)] mb-2">
+                <span className="inline-flex items-center gap-1.5 font-medium">
+                  <GraduationCap className="w-3.5 h-3.5 text-[var(--accent-amber)]" />
+                  Exam Quiz Mastery
+                </span>
+                <span className="font-mono-code font-semibold text-[var(--ink-primary)]">
+                  {masteredQuestions}/{totalQuestions}
+                </span>
+              </div>
+              <div className="h-2 rounded-full bg-[var(--bg-subtle)] overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-[var(--accent-amber)] transition-all duration-500"
+                  style={{ width: `${Math.round((masteredQuestions / Math.max(1, totalQuestions)) * 100)}%` }}
+                />
+              </div>
+              <div className="mt-2 text-[11px] text-[var(--ink-muted)]">
+                {progress.quizzes.mockExams.length > 0
+                  ? `Best Mock Exam: ${Math.max(...progress.quizzes.mockExams.map((e) => e.scorePercent))}%`
+                  : 'No timed mock exam attempted yet'}
+              </div>
             </div>
-            <div className="mt-2 text-[11px] text-[var(--ink-muted)]">
-              Interactive Claude Code terminal, hooks &amp; config verifier
+
+            <div className="card-tree-node rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 p-4">
+              <div className="flex items-center justify-between text-xs text-[var(--ink-muted)] mb-2">
+                <span className="inline-flex items-center gap-1.5 font-medium">
+                  <Terminal className="w-3.5 h-3.5 text-[var(--accent-sage)]" />
+                  Hands-On Studio Labs
+                </span>
+                <span className="font-mono-code font-semibold text-[var(--ink-primary)]">
+                  {completedLabs}/{labs.length}
+                </span>
+              </div>
+              <div className="h-2 rounded-full bg-[var(--bg-subtle)] overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-[var(--accent-sage)] transition-all duration-500"
+                  style={{ width: `${Math.round((completedLabs / Math.max(1, labs.length)) * 100)}%` }}
+                />
+              </div>
+              <div className="mt-2 text-[11px] text-[var(--ink-muted)]">
+                Interactive Claude Code terminal, hooks &amp; config verifier
+              </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* 5-Module Exam Path Cards */}
+      {/* 5-Module Visual Card-Style Skill Tree Roadmap */}
       <section>
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-          <h2 className="text-sm font-semibold uppercase tracking-[0.12em] text-[var(--ink-muted)]">
-            {ACTIVE_TRACK.code} Syllabus · 5 Core Modules
-          </h2>
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-5">
+          <div className="flex items-center gap-2.5">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#18181B] text-[#F29D80] font-mono-code text-[11px] font-bold">
+              <Network className="w-3.5 h-3.5" />
+              {track.code} SKILL TREE
+            </span>
+            <h2 className="text-sm font-semibold uppercase tracking-[0.12em] text-[var(--ink-muted)]">
+              5 Core Exam Modules
+            </h2>
+          </div>
           <span className="text-xs text-[var(--ink-muted)]">
-            {totalTables} decision matrices · {sectionMindMaps.length} section mind maps · {labs.length} labs
+            {totalTables} decision matrices · {sectionMindMaps.length} section trees · {labs.length} labs
           </span>
         </div>
 
-        <div className="space-y-4">
-          {modules.map((mod) => {
+        <div className="relative pl-0 md:pl-10 space-y-5">
+          {/* Vertical Skill-Tree Spine (desktop) */}
+          <div
+            aria-hidden="true"
+            className="hidden md:block absolute left-4 top-6 bottom-6 w-[2px] rounded-full bg-gradient-to-b from-[#D97757] via-[#0284C7] via-[#7C3AED] to-[#2F7D57] opacity-40"
+          />
+
+          {modules.map((mod, idx) => {
+            const MODULE_ACCENTS = [
+              { bar: 'bg-[#D97757]', node: 'border-[#D97757] text-[#D97757]', dot: 'bg-[#D97757]' },
+              { bar: 'bg-[#0284C7]', node: 'border-[#0284C7] text-[#0284C7]', dot: 'bg-[#0284C7]' },
+              { bar: 'bg-[#7C3AED]', node: 'border-[#7C3AED] text-[#7C3AED]', dot: 'bg-[#7C3AED]' },
+              { bar: 'bg-[#E11D48]', node: 'border-[#E11D48] text-[#E11D48]', dot: 'bg-[#E11D48]' },
+              { bar: 'bg-[#2F7D57]', node: 'border-[#2F7D57] text-[#2F7D57]', dot: 'bg-[#2F7D57]' },
+            ];
+            const accent = MODULE_ACCENTS[idx % MODULE_ACCENTS.length];
             const modTables = tables.filter((t) => t.moduleId === mod.id);
             const modTablesMastered = modTables.filter(
               (t) => cardStatusById[`tblfc-${t.id}`] === 'mastered'
             ).length;
-            const modSectionMaps = sectionMindMaps.filter((sm) => sm.moduleId === mod.id).length;
+            const modSectionMaps = sectionMindMaps.filter((sm) => sm.moduleId === mod.id);
             const modQuestions = questions.filter((q) => q.moduleId === mod.id);
             const modQCorrect = modQuestions.filter(
               (q) => (progress.quizzes.byQuestionId[q.id]?.correctCount ?? 0) > 0
@@ -368,127 +355,163 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             const isComplete = modPct === 100;
 
             return (
-              <div
-                key={mod.id}
-                className="group rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)] p-5 sm:p-6 transition-all shadow-[0_1px_2px_rgba(0,0,0,0.03)] hover:shadow-md"
-              >
-                <div className="flex flex-col sm:flex-row sm:items-start gap-5">
-                  <div className="shrink-0 w-16 h-16 rounded-2xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] flex items-center justify-center">
-                    <ModuleArtwork moduleNumber={mod.number} />
+              <div key={mod.id} className="relative">
+                {/* Tree Node Indicator + Horizontal Stem on Desktop */}
+                <div
+                  aria-hidden="true"
+                  className="hidden md:flex items-center absolute -left-10 top-8 w-10"
+                >
+                  <div
+                    className={`w-8 h-8 rounded-full border-2 bg-[var(--bg-surface)] flex items-center justify-center font-mono-code text-[11px] font-bold shadow-xs shrink-0 ${
+                      isComplete
+                        ? 'border-[var(--accent-sage)] bg-[var(--accent-sage-soft)] text-[var(--accent-sage)]'
+                        : accent.node
+                    }`}
+                  >
+                    {isComplete ? <CheckCircle2 className="w-4 h-4" /> : mod.shortLabel}
                   </div>
+                  <div className="h-[2px] flex-1 bg-[var(--border-strong)]/70" />
+                </div>
 
-                  <div className="flex-1 min-w-0">
-                    <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono-code text-[11px] font-semibold px-2 py-0.5 rounded bg-[var(--bg-subtle)] text-[var(--ink-secondary)]">
-                          {mod.shortLabel}
-                        </span>
-                        <h3 className="text-lg font-semibold text-[var(--ink-primary)]">
-                          {mod.title}
-                        </h3>
+                {/* Elevated Heptabase Module Tree Card */}
+                <div className="card-tree-node group rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)] overflow-hidden">
+                  <div className={`h-1 w-full ${accent.bar}`} />
+                  <div className="p-5 sm:p-6">
+                    <div className="flex flex-col sm:flex-row sm:items-start gap-5">
+                      <div className="shrink-0 w-15 h-15 rounded-2xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] flex items-center justify-center">
+                        <ModuleArtwork moduleNumber={mod.number} />
                       </div>
 
-                      <span
-                        className={`inline-flex items-center gap-1 text-xs font-medium px-2.5 py-0.5 rounded-full border ${
-                          isComplete
-                            ? 'bg-[var(--accent-sage-soft)] border-[var(--accent-sage)]/30 text-[var(--accent-sage)]'
-                            : modPct > 0
-                              ? 'bg-[var(--accent-clay-soft)] border-[var(--accent-terracotta)]/30 text-[var(--accent-terracotta)]'
-                              : 'bg-[var(--bg-subtle)] border-[var(--border-subtle)] text-[var(--ink-muted)]'
-                        }`}
-                      >
-                        {isComplete && <CheckCircle2 className="w-3 h-3" />}
-                        {isComplete ? 'Mastered' : modPct > 0 ? `${modPct}% Ready` : 'Ready'}
-                      </span>
-                    </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono-code text-[11px] font-bold px-2 py-0.5 rounded bg-[var(--bg-subtle)] text-[var(--ink-secondary)]">
+                              {mod.shortLabel}
+                            </span>
+                            <h3 className="text-lg font-semibold text-[var(--ink-primary)]">
+                              {mod.title}
+                            </h3>
+                          </div>
 
-                    <p className="text-sm text-[var(--ink-secondary)] leading-relaxed mb-4">
-                      <AutoKeywordText text={mod.subtitle} />
-                    </p>
+                          <div className="flex items-center gap-2">
+                            <span className="hidden sm:inline font-mono-code text-[11px] text-[var(--ink-muted)]">
+                              {modTablesMastered}/{modTables.length} tables · {modQCorrect}/{modQuestions.length} Qs
+                            </span>
+                            <span
+                              className={`inline-flex items-center gap-1 text-xs font-medium px-2.5 py-0.5 rounded-full border ${
+                                isComplete
+                                  ? 'bg-[var(--accent-sage-soft)] border-[var(--accent-sage)]/30 text-[var(--accent-sage)]'
+                                  : modPct > 0
+                                    ? 'bg-[var(--accent-clay-soft)] border-[var(--accent-terracotta)]/30 text-[var(--accent-terracotta)]'
+                                    : 'bg-[var(--bg-subtle)] border-[var(--border-subtle)] text-[var(--ink-muted)]'
+                              }`}
+                            >
+                              {isComplete && <CheckCircle2 className="w-3 h-3" />}
+                              {isComplete ? 'Mastered' : modPct > 0 ? `${modPct}% Ready` : 'Ready'}
+                            </span>
+                          </div>
+                        </div>
 
-                    <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-[var(--ink-muted)] mb-4">
-                      <span>
-                        <strong className="text-[var(--ink-primary)]">{modTablesMastered}/{modTables.length}</strong> tables mastered
-                      </span>
-                      <span>
-                        <strong className="text-[var(--ink-primary)]">{modSectionMaps}</strong> section mind maps
-                      </span>
-                      <span>
-                        <strong className="text-[var(--ink-primary)]">{modQCorrect}/{modQuestions.length}</strong> MCQs mastered
-                      </span>
-                      <span>
-                        <strong className="text-[var(--ink-primary)]">{modLabsDone}/{modLabs.length}</strong> Studio labs
-                      </span>
-                    </div>
+                        <p className="text-sm text-[var(--ink-secondary)] leading-relaxed mb-3.5">
+                          <AutoKeywordText text={mod.subtitle} />
+                        </p>
 
-                    {/* Action buttons */}
-                    <div className="flex flex-wrap items-center gap-2.5">
-                      <button
-                        type="button"
-                        onClick={() => onOpenModuleTables(mod.id, 'browse')}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[var(--ink-primary)] text-[var(--bg-canvas)] hover:opacity-90 text-xs font-semibold transition-opacity cursor-pointer"
-                      >
-                        <Table2 className="w-3.5 h-3.5" />
-                        Decision Tables ({modTables.length})
-                        <ArrowRight className="w-3.5 h-3.5" />
-                      </button>
+                        {/* Branch Topic Chips — Visual Tree Children inside each Module Card */}
+                        {modSectionMaps.length > 0 && (
+                          <div className="mb-4 p-3 rounded-xl bg-[var(--bg-canvas)]/80 border border-[var(--border-subtle)]/80">
+                            <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--ink-muted)] mb-2">
+                              Topic Branches ({modSectionMaps.length} Card Trees)
+                            </div>
+                            <div className="flex flex-wrap gap-1.5">
+                              {modSectionMaps.map((sm) => (
+                                <button
+                                  key={sm.id}
+                                  type="button"
+                                  onClick={() => onOpenModuleMindMaps(mod.id)}
+                                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)] hover:text-[var(--accent-terracotta)] text-[11.5px] font-medium text-[var(--ink-secondary)] transition-all cursor-pointer shadow-[0_1px_1px_rgba(0,0,0,0.02)]"
+                                >
+                                  <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${accent.dot}`} />
+                                  <span>{sm.shortTitle}</span>
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        )}
 
-                      <button
-                        type="button"
-                        onClick={() => onOpenModuleTables(mod.id, 'flashcards')}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg border border-[var(--accent-terracotta)]/30 bg-[var(--accent-clay-soft)]/50 hover:bg-[var(--accent-clay-soft)] text-[var(--accent-terracotta)] text-xs font-semibold transition-colors cursor-pointer"
-                      >
-                        <Layers className="w-3.5 h-3.5" />
-                        Flashcards
-                      </button>
+                        {/* Clean 2-Tier Action Strip */}
+                        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => onOpenModuleTables(mod.id, 'browse')}
+                              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[var(--ink-primary)] text-[var(--bg-canvas)] hover:opacity-90 text-xs font-semibold transition-opacity cursor-pointer"
+                            >
+                              <Table2 className="w-3.5 h-3.5" />
+                              Tables ({modTables.length})
+                              <ArrowRight className="w-3.5 h-3.5" />
+                            </button>
 
-                      <button
-                        type="button"
-                        onClick={() => onOpenModuleTables(mod.id, 'match')}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg border border-[var(--accent-amber)]/35 bg-[var(--accent-amber-soft)]/60 hover:bg-[var(--accent-amber-soft)] text-[var(--accent-amber)] text-xs font-semibold transition-colors cursor-pointer"
-                      >
-                        <Gamepad2 className="w-3.5 h-3.5" />
-                        Match Game
-                      </button>
+                            <button
+                              type="button"
+                              onClick={() => onOpenModuleMindMaps(mod.id)}
+                              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg border border-sky-500/30 bg-sky-500/10 hover:bg-sky-500/20 text-sky-700 dark:text-sky-300 text-xs font-semibold transition-colors cursor-pointer"
+                            >
+                              <Network className="w-3.5 h-3.5" />
+                              Card Trees ({modSectionMaps.length})
+                            </button>
 
-                      <button
-                        type="button"
-                        onClick={() => onOpenModuleMindMaps(mod.id)}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg border border-sky-500/30 bg-sky-500/10 hover:bg-sky-500/20 text-sky-700 dark:text-sky-300 text-xs font-semibold transition-colors cursor-pointer"
-                      >
-                        <Network className="w-3.5 h-3.5" />
-                        Mind Maps ({modSectionMaps})
-                      </button>
+                            <button
+                              type="button"
+                              onClick={() => onOpenModuleTables(mod.id, 'match')}
+                              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg border border-[var(--accent-amber)]/35 bg-[var(--accent-amber-soft)]/55 hover:bg-[var(--accent-amber-soft)] text-[var(--accent-amber)] text-xs font-semibold transition-colors cursor-pointer"
+                            >
+                              <Gamepad2 className="w-3.5 h-3.5" />
+                              Match Game
+                            </button>
+                          </div>
 
-                      <button
-                        type="button"
-                        onClick={() => onOpenModuleQuiz(mod.id)}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] text-[var(--ink-primary)] text-xs font-medium transition-colors cursor-pointer"
-                      >
-                        <GraduationCap className="w-3.5 h-3.5 text-[var(--accent-amber)]" />
-                        Quiz ({modQuestions.length} Qs)
-                      </button>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => onOpenModuleTables(mod.id, 'flashcards')}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/70 hover:bg-[var(--bg-subtle)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] text-[11.5px] font-medium transition-colors cursor-pointer"
+                            >
+                              <Layers className="w-3 h-3 text-[var(--accent-terracotta)]" />
+                              Flashcards
+                            </button>
 
-                      {modLabs.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => onOpenStudioLab(modLabs[0].id)}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] hover:border-[var(--accent-terracotta)]/40 text-[var(--ink-primary)] text-xs font-medium transition-colors cursor-pointer"
-                        >
-                          <Terminal className="w-3.5 h-3.5 text-[var(--accent-terracotta)]" />
-                          Studio Labs ({modLabs.length})
-                        </button>
-                      )}
+                            <button
+                              type="button"
+                              onClick={() => onOpenModuleQuiz(mod.id)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/70 hover:bg-[var(--bg-subtle)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] text-[11.5px] font-medium transition-colors cursor-pointer"
+                            >
+                              <GraduationCap className="w-3 h-3 text-[var(--accent-amber)]" />
+                              Quiz ({modQuestions.length})
+                            </button>
 
-                      <button
-                        type="button"
-                        onClick={() => onOpenModuleDiagnostic(mod.id)}
-                        title="Practice-First: take a 5-question diagnostic to pinpoint weak decision tables"
-                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg border border-[var(--accent-sage)]/35 bg-[var(--accent-sage-soft)]/60 hover:bg-[var(--accent-sage-soft)] text-[var(--accent-sage)] text-xs font-semibold transition-colors cursor-pointer"
-                      >
-                        <Compass className="w-3.5 h-3.5" />
-                        Test First (5Q)
-                      </button>
+                            {modLabs.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => onOpenStudioLab(modLabs[0].id)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/70 hover:bg-[var(--bg-subtle)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] text-[11.5px] font-medium transition-colors cursor-pointer"
+                              >
+                                <Terminal className="w-3 h-3 text-[var(--accent-terracotta)]" />
+                                Labs ({modLabsDone}/{modLabs.length})
+                              </button>
+                            )}
+
+                            <button
+                              type="button"
+                              onClick={() => onOpenModuleDiagnostic(mod.id)}
+                              title="Practice-First: take a 5-question diagnostic to pinpoint weak decision tables"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[var(--accent-sage)]/30 bg-[var(--accent-sage-soft)]/55 hover:bg-[var(--accent-sage-soft)] text-[var(--accent-sage)] text-[11.5px] font-semibold transition-colors cursor-pointer"
+                            >
+                              <Compass className="w-3 h-3" />
+                              5Q Check
+                            </button>
+                          </div>
+                        </div>
+                      </div>
                     </div>
                   </div>
                 </div>

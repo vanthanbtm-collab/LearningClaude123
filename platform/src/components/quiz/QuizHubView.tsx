@@ -351,40 +351,46 @@ export const QuizHubView: React.FC<QuizHubViewProps> = ({
 
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8">
-      {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
-        <div>
-          <h1 className="font-serif-display text-3xl sm:text-4xl text-[var(--ink-primary)] mb-1.5">
-            Quizzes &amp; Active Practice
-          </h1>
-          <p className="text-sm text-[var(--ink-secondary)]">
-            {questions.length} graded items across 5 modules &amp; 8 official CCDV-F domains ({masteredCount} mastered) — plus {C1098_TRAP_DRILLS.length} trap drills, {C1098_FLASHCARDS.length} flashcards, and the 53-question CCDV-F Mock Exam.
-          </p>
-        </div>
+      {/* Editorial Dot-Grid Header Banner */}
+      <div className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] bg-dot-grid p-5 sm:p-7 mb-6 shadow-xs">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+          <div className="space-y-1.5">
+            <div className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-[var(--accent-clay-soft)] text-[var(--accent-terracotta)] text-[11px] font-semibold">
+              <GraduationCap className="w-3.5 h-3.5" />
+              CCDV-F Active Practice · {masteredCount}/{questions.length} Mastered ({Math.round((masteredCount / Math.max(1, questions.length)) * 100)}%)
+            </div>
+            <h1 className="font-serif-display text-3xl sm:text-4xl text-[var(--ink-primary)]">
+              Quizzes &amp; Active Practice
+            </h1>
+            <p className="text-sm text-[var(--ink-secondary)] max-w-2xl leading-relaxed">
+              {questions.length} graded items across 5 modules &amp; 8 official CCDV-F domains — plus {C1098_TRAP_DRILLS.length} trap drills, {C1098_FLASHCARDS.length} flashcards, and the 53-question timed Mock Exam.
+            </p>
+          </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0 self-start">
-          <button
-            type="button"
-            onClick={startSmartSprint}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-[var(--accent-terracotta)]/40 bg-[var(--accent-clay-soft)] hover:bg-[var(--accent-terracotta)] hover:text-white text-[var(--accent-terracotta)] text-xs font-semibold transition-colors cursor-pointer"
-          >
-            <Zap className="w-3.5 h-3.5" />
-            Quick 10-Q Sprint
-          </button>
+          <div className="flex flex-wrap items-center gap-2 shrink-0 self-start">
+            <button
+              type="button"
+              onClick={startSmartSprint}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-[var(--accent-terracotta)]/40 bg-[var(--bg-surface)] hover:bg-[var(--accent-terracotta)] hover:text-white text-[var(--accent-terracotta)] text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+            >
+              <Zap className="w-3.5 h-3.5" />
+              Quick 10-Q Sprint
+            </button>
 
-          <button
-            type="button"
-            onClick={startCcdvfBlueprintMock}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[var(--accent-terracotta)] hover:bg-[var(--accent-terracotta-hover)] text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
-          >
-            <Award className="w-4 h-4" />
-            CCDV-F Mock (53 Q)
-          </button>
+            <button
+              type="button"
+              onClick={startCcdvfBlueprintMock}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[var(--accent-terracotta)] hover:bg-[var(--accent-terracotta-hover)] text-white text-xs font-semibold shadow-sm transition-colors cursor-pointer"
+            >
+              <Award className="w-4 h-4" />
+              CCDV-F Mock (53 Q)
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* Mode Tabs */}
-      <div className="flex flex-wrap gap-2 mb-6 border-b border-[var(--border-subtle)] pb-4">
+      {/* Segmented Mode Bar */}
+      <div className="flex flex-wrap gap-1.5 p-1.5 mb-6 rounded-2xl bg-[var(--bg-subtle)]/75 border border-[var(--border-subtle)]">
         <button
           type="button"
           onClick={() => {
@@ -393,8 +399,8 @@ export const QuizHubView: React.FC<QuizHubViewProps> = ({
           }}
           className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
             mode === 'browse'
-              ? 'bg-[var(--ink-primary)] text-[var(--bg-canvas)]'
-              : 'bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]'
+              ? 'bg-[var(--bg-surface)] text-[var(--accent-terracotta)] shadow-xs ring-1 ring-[var(--border-subtle)]'
+              : 'text-[var(--ink-secondary)] hover:bg-[var(--bg-surface)]/70 hover:text-[var(--ink-primary)]'
           }`}
         >
           <GraduationCap className="w-3.5 h-3.5" />
@@ -409,8 +415,8 @@ export const QuizHubView: React.FC<QuizHubViewProps> = ({
           }}
           className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
             mode === 'traps-flash'
-              ? 'bg-[var(--ink-primary)] text-[var(--bg-canvas)]'
-              : 'bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]'
+              ? 'bg-[var(--bg-surface)] text-[var(--accent-terracotta)] shadow-xs ring-1 ring-[var(--border-subtle)]'
+              : 'text-[var(--ink-secondary)] hover:bg-[var(--bg-surface)]/70 hover:text-[var(--ink-primary)]'
           }`}
         >
           <ShieldAlert className="w-3.5 h-3.5 text-[var(--accent-sky)]" />
@@ -425,8 +431,8 @@ export const QuizHubView: React.FC<QuizHubViewProps> = ({
           }}
           className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
             mode === 'diagnostic'
-              ? 'bg-[var(--ink-primary)] text-[var(--bg-canvas)]'
-              : 'bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]'
+              ? 'bg-[var(--bg-surface)] text-[var(--accent-terracotta)] shadow-xs ring-1 ring-[var(--border-subtle)]'
+              : 'text-[var(--ink-secondary)] hover:bg-[var(--bg-surface)]/70 hover:text-[var(--ink-primary)]'
           }`}
         >
           <Compass className="w-3.5 h-3.5 text-[var(--accent-terracotta)]" />
@@ -442,8 +448,8 @@ export const QuizHubView: React.FC<QuizHubViewProps> = ({
           }}
           className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
             mode === 'module-test'
-              ? 'bg-[var(--ink-primary)] text-[var(--bg-canvas)]'
-              : 'bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]'
+              ? 'bg-[var(--bg-surface)] text-[var(--accent-terracotta)] shadow-xs ring-1 ring-[var(--border-subtle)]'
+              : 'text-[var(--ink-secondary)] hover:bg-[var(--bg-surface)]/70 hover:text-[var(--ink-primary)]'
           }`}
         >
           <ShieldCheck className="w-3.5 h-3.5" />
@@ -458,8 +464,8 @@ export const QuizHubView: React.FC<QuizHubViewProps> = ({
           }}
           className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
             mode === 'weak-review'
-              ? 'bg-[var(--ink-primary)] text-[var(--bg-canvas)]'
-              : 'bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]'
+              ? 'bg-[var(--bg-surface)] text-[var(--accent-terracotta)] shadow-xs ring-1 ring-[var(--border-subtle)]'
+              : 'text-[var(--ink-secondary)] hover:bg-[var(--bg-surface)]/70 hover:text-[var(--ink-primary)]'
           }`}
         >
           <Flame className="w-3.5 h-3.5 text-[var(--accent-rose)]" />
@@ -471,8 +477,8 @@ export const QuizHubView: React.FC<QuizHubViewProps> = ({
           onClick={() => setMode('mock-exam')}
           className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
             mode === 'mock-exam'
-              ? 'bg-[var(--ink-primary)] text-[var(--bg-canvas)]'
-              : 'bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]'
+              ? 'bg-[var(--bg-surface)] text-[var(--accent-terracotta)] shadow-xs ring-1 ring-[var(--border-subtle)]'
+              : 'text-[var(--ink-secondary)] hover:bg-[var(--bg-surface)]/70 hover:text-[var(--ink-primary)]'
           }`}
         >
           <Award className="w-3.5 h-3.5 text-[var(--accent-amber)]" />

@@ -584,10 +584,10 @@ export const DecisionTableTrainer: React.FC<DecisionTableTrainerProps> = ({
 
             <div
               onClick={() => !fcFlipped && setFcFlipped(true)}
-              className={`min-h-[260px] rounded-2xl border p-5 sm:p-6 flex flex-col justify-between gap-4 transition-colors ${
+              className={`card-tree-node min-h-[260px] rounded-2xl border p-5 sm:p-6 flex flex-col justify-between gap-4 transition-all ${
                 fcFlipped
-                  ? 'border-[var(--accent-sage)]/40 bg-[var(--bg-canvas)]'
-                  : 'border-[var(--border-strong)] bg-[var(--bg-canvas)] hover:border-[var(--accent-terracotta)]/60 cursor-pointer'
+                  ? 'border-[var(--accent-sage)]/45 bg-[var(--bg-canvas)]'
+                  : 'border-[var(--border-strong)] bg-dot-grid hover:border-[var(--accent-terracotta)]/65 cursor-pointer'
               }`}
             >
               {/* Front Header (always visible for context) */}
@@ -655,7 +655,7 @@ export const DecisionTableTrainer: React.FC<DecisionTableTrainerProps> = ({
 
               {/* Back: Full Decision Table Content + Exam Rule */}
               {fcFlipped ? (
-                <div className="space-y-3.5 pt-3 border-t border-[var(--border-subtle)]">
+                <div className="space-y-3.5 pt-3 border-t border-[var(--border-subtle)] animate-[cardReveal_180ms_ease-out]">
                   <div className="overflow-x-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
                     <table className="w-full text-left border-collapse">
                       <thead>
@@ -847,10 +847,10 @@ export const DecisionTableTrainer: React.FC<DecisionTableTrainerProps> = ({
             {/* Front / Back Stage */}
             <div
               onClick={() => !fcFlipped && setFcFlipped(true)}
-              className={`min-h-[240px] rounded-2xl border p-5 sm:p-6 flex flex-col justify-between gap-4 transition-colors ${
+              className={`card-tree-node min-h-[240px] rounded-2xl border p-5 sm:p-6 flex flex-col justify-between gap-4 transition-all ${
                 fcFlipped
-                  ? 'border-[var(--accent-sage)]/40 bg-[var(--bg-canvas)]'
-                  : 'border-[var(--border-strong)] bg-[var(--bg-canvas)] hover:border-[var(--accent-terracotta)]/60 cursor-pointer'
+                  ? 'border-[var(--accent-sage)]/45 bg-[var(--bg-canvas)]'
+                  : 'border-[var(--border-strong)] bg-dot-grid hover:border-[var(--accent-terracotta)]/65 cursor-pointer'
               }`}
             >
               <div className="space-y-2.5">
@@ -890,7 +890,7 @@ export const DecisionTableTrainer: React.FC<DecisionTableTrainerProps> = ({
               </div>
 
               {fcFlipped ? (
-                <div className="space-y-3 pt-3 border-t border-[var(--border-subtle)]">
+                <div className="space-y-3 pt-3 border-t border-[var(--border-subtle)] animate-[cardReveal_180ms_ease-out]">
                   {fcDirection === 'reverse' && (
                     <div className="p-3.5 rounded-xl bg-[var(--accent-sage-soft)]/55 border border-[var(--accent-sage)]/35">
                       <div className="text-[10.5px] font-bold uppercase tracking-wider text-[var(--accent-sage)] mb-0.5">
@@ -1231,7 +1231,7 @@ export const DecisionTableTrainer: React.FC<DecisionTableTrainerProps> = ({
           </div>
         </div>
       ) : currentQ ? (
-        <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 sm:p-6 space-y-4 shadow-xs">
+        <div className="card-tree-node rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 sm:p-6 space-y-4">
           {/* Question Progress Bar */}
           <div className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">

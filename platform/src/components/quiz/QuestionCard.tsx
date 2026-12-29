@@ -137,8 +137,18 @@ export const QuestionCard: React.FC<QuestionCardProps> = ({
     'production-edge': 'bg-[var(--accent-rose-soft)] text-[var(--accent-rose)]',
   }[question.difficulty];
 
+  const moduleAccentBar: Record<string, string> = {
+    m1: 'bg-[#D97757]',
+    m2: 'bg-[#0284C7]',
+    m3: 'bg-[#7C3AED]',
+    m4: 'bg-[#E11D48]',
+    m5: 'bg-[#2F7D57]',
+  };
+
   return (
-    <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 sm:p-6 shadow-xs">
+    <div className="card-tree-node rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden">
+      <div className={`h-1 w-full ${moduleAccentBar[question.moduleId] ?? 'bg-[#D97757]'}`} />
+      <div className="p-5 sm:p-6">
       {/* Meta header */}
       <div className="flex flex-wrap items-center justify-between gap-2 mb-3.5">
         <div className="flex flex-wrap items-center gap-2">
@@ -216,15 +226,15 @@ export const QuestionCard: React.FC<QuestionCardProps> = ({
             const isExpected = (question.correctOptionIds ?? []).includes(opt.id);
 
             let cardStyle =
-              'border-[var(--border-subtle)] bg-[var(--bg-canvas)]/50 hover:border-[var(--border-strong)]';
+              'border-[var(--border-subtle)] bg-[var(--bg-canvas)]/55 hover:border-[var(--border-strong)] hover:bg-[var(--bg-surface)] hover:shadow-xs';
             if (submitted && !examMode) {
               if (isExpected) {
-                cardStyle = 'border-[var(--accent-sage)] bg-[var(--accent-sage-soft)]/60';
+                cardStyle = 'animate-[matchPop_240ms_ease-out] border-[var(--accent-sage)] bg-[var(--accent-sage-soft)]/60';
               } else if (isSelected && !isExpected) {
-                cardStyle = 'border-[var(--accent-rose)] bg-[var(--accent-rose-soft)]/55';
+                cardStyle = 'animate-[wrongShake_300ms_ease-in-out] border-[var(--accent-rose)] bg-[var(--accent-rose-soft)]/55';
               }
             } else if (isSelected) {
-              cardStyle = 'border-[var(--accent-terracotta)] bg-[var(--accent-clay-soft)]/60';
+              cardStyle = 'border-[var(--accent-terracotta)] bg-[var(--accent-clay-soft)]/60 ring-1 ring-[var(--accent-terracotta)]/30';
             }
 
             return (
@@ -439,7 +449,7 @@ export const QuestionCard: React.FC<QuestionCardProps> = ({
       {/* Post-submission Summary Banner */}
       {submitted && !examMode && (
         <div
-          className={`mt-4 p-4 rounded-xl border ${
+          className={`mt-4 p-4 rounded-xl border animate-[cardReveal_180ms_ease-out] ${
             isCorrect
               ? 'border-[var(--accent-sage)]/35 bg-[var(--accent-sage-soft)]/50'
               : 'border-[var(--accent-rose)]/35 bg-[var(--accent-rose-soft)]/45'
@@ -488,6 +498,7 @@ export const QuestionCard: React.FC<QuestionCardProps> = ({
           )}
         </div>
       )}
+      </div>
     </div>
   );
 };

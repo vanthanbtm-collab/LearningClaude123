@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowUpRight,
+  ChevronDown,
+  ChevronRight,
   Gamepad2,
   GraduationCap,
   Layers,
@@ -76,6 +78,7 @@ export const ReferenceLibraryView: React.FC<ReferenceLibraryViewProps> = ({
   const [query, setQuery] = useState(initialSearch);
   const [moduleFilter, setModuleFilter] = useState<string>(initialModuleFilter);
   const [topicFilter, setTopicFilter] = useState<string>('all');
+  const [quickJumpOpen, setQuickJumpOpen] = useState<boolean>(false);
 
   useEffect(() => {
     setModuleFilter(initialModuleFilter);
@@ -233,41 +236,43 @@ export const ReferenceLibraryView: React.FC<ReferenceLibraryViewProps> = ({
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8">
-      {/* Page Title & Search/Module Controls */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
-        <div>
-          <h1 className="font-serif-display text-3xl sm:text-4xl text-[var(--ink-primary)] mb-1.5">
-            {sectionHeader.title}
-          </h1>
-          <p className="text-sm text-[var(--ink-secondary)] max-w-3xl leading-relaxed">
-            {sectionHeader.subtitle}
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <div className="relative flex-1 min-w-[220px]">
-            <Search className="w-3.5 h-3.5 text-[var(--ink-muted)] absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={`Filter ${activeSection === 'glossary' ? 'terms' : activeSection === 'mindmaps' ? 'mind maps' : 'tables, code & scenarios'}…`}
-              className="w-full pl-9 pr-3 py-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs text-[var(--ink-primary)] focus:outline-none focus:border-[var(--accent-terracotta)]"
-            />
+      {/* Editorial Dot-Grid Page Header Banner */}
+      <div className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] bg-dot-grid p-5 sm:p-7 mb-6 shadow-xs">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+          <div>
+            <h1 className="font-serif-display text-3xl sm:text-4xl text-[var(--ink-primary)] mb-1.5">
+              {sectionHeader.title}
+            </h1>
+            <p className="text-sm text-[var(--ink-secondary)] max-w-3xl leading-relaxed">
+              {sectionHeader.subtitle}
+            </p>
           </div>
 
-          <select
-            value={moduleFilter}
-            onChange={(e) => handleSelectModule(e.target.value)}
-            className="px-3 py-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs text-[var(--ink-primary)] focus:outline-none"
-          >
-            <option value="all">All Modules</option>
-            <option value="m1">M1: MSO Foundations</option>
-            <option value="m2">M2: Prompting &amp; Agents</option>
-            <option value="m3">M3: Claude Code &amp; MCP</option>
-            <option value="m4">M4: Evals &amp; Security</option>
-            <option value="m5">M5: Accelerators &amp; IP</option>
-          </select>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <div className="relative flex-1 min-w-[220px]">
+              <Search className="w-3.5 h-3.5 text-[var(--ink-muted)] absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={`Filter ${activeSection === 'glossary' ? 'terms' : activeSection === 'mindmaps' ? 'card trees' : 'tables, code & scenarios'}…`}
+                className="w-full pl-9 pr-3 py-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs text-[var(--ink-primary)] focus:outline-none focus:border-[var(--accent-terracotta)] shadow-xs"
+              />
+            </div>
+
+            <select
+              value={moduleFilter}
+              onChange={(e) => handleSelectModule(e.target.value)}
+              className="px-3 py-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs text-[var(--ink-primary)] focus:outline-none shadow-xs"
+            >
+              <option value="all">All Modules</option>
+              <option value="m1">M1: MSO Foundations</option>
+              <option value="m2">M2: Prompting &amp; Agents</option>
+              <option value="m3">M3: Claude Code &amp; MCP</option>
+              <option value="m4">M4: Evals &amp; Security</option>
+              <option value="m5">M5: Accelerators &amp; IP</option>
+            </select>
+          </div>
         </div>
       </div>
 
@@ -299,26 +304,33 @@ export const ReferenceLibraryView: React.FC<ReferenceLibraryViewProps> = ({
                 ))}
               </div>
               <span className="text-xs text-[var(--ink-muted)]">
-                Expand any branch · Export as <strong className="text-[var(--ink-primary)]">MD</strong> or <strong className="text-[var(--ink-primary)]">SVG</strong>
+                Interactive <strong className="text-[var(--ink-primary)]">Card-Style Trees</strong> · Switch <strong className="text-[var(--ink-primary)]">Card Tree / Leaf Tree</strong> · Export <strong className="text-[var(--ink-primary)]">MD / SVG</strong>
               </span>
             </div>
 
             {mindMapSubTab !== 'posters' && filteredSectionMindMaps.length > 0 && (
               <div className="pt-2 border-t border-[var(--border-subtle)]">
-                <div className="text-[10.5px] font-semibold uppercase tracking-wider text-[var(--ink-muted)] mb-2">
-                  Quick Jump to Big Section ({filteredSectionMindMaps.length})
-                </div>
-                <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto pr-1">
-                  {filteredSectionMindMaps.map((sm) => (
-                    <a
-                      key={sm.id}
-                      href={`#${sm.id}`}
-                      className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md border border-[var(--accent-terracotta)]/30 bg-[var(--accent-clay-soft)]/45 hover:bg-[var(--accent-clay-soft)] text-[11px] font-medium text-[var(--accent-terracotta)] transition-colors"
-                    >
-                      <span>{sm.title}</span>
-                    </a>
-                  ))}
-                </div>
+                <button
+                  type="button"
+                  onClick={() => setQuickJumpOpen((v) => !v)}
+                  className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-secondary)] hover:text-[var(--accent-terracotta)] transition-colors cursor-pointer"
+                >
+                  {quickJumpOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+                  Quick Jump to Section Tree ({filteredSectionMindMaps.length})
+                </button>
+                {quickJumpOpen && (
+                  <div className="mt-2 flex flex-wrap gap-1.5 max-h-36 overflow-y-auto pr-1 animate-[cardReveal_150ms_ease-out]">
+                    {filteredSectionMindMaps.map((sm) => (
+                      <a
+                        key={sm.id}
+                        href={`#${sm.id}`}
+                        className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md border border-[var(--accent-terracotta)]/30 bg-[var(--accent-clay-soft)]/45 hover:bg-[var(--accent-clay-soft)] text-[11px] font-medium text-[var(--accent-terracotta)] transition-colors"
+                      >
+                        <span>{sm.title}</span>
+                      </a>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -367,41 +379,53 @@ export const ReferenceLibraryView: React.FC<ReferenceLibraryViewProps> = ({
         </div>
       ) : activeSection === 'glossary' ? (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {filteredGlossary.map((entry) => (
-            <div
-              key={entry.id}
-              className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 flex flex-col justify-between gap-3"
-            >
-              <div>
-                <div className="flex items-start justify-between gap-2 mb-2">
-                  <h3 className="text-base font-semibold text-[var(--ink-primary)]">{entry.term}</h3>
-                  <span className="font-mono-code text-[10px] font-semibold px-2 py-0.5 rounded bg-[var(--bg-subtle)] text-[var(--ink-muted)] shrink-0">
-                    {entry.moduleId.toUpperCase()}
-                  </span>
-                </div>
-                <div className="rounded-xl bg-[var(--accent-amber-soft)]/55 border border-[var(--accent-amber)]/20 px-3 py-2 mb-2.5">
-                  <div className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-[var(--accent-terracotta)] mb-0.5">
-                    <Lightbulb className="w-3 h-3" />
-                    In Simple English
-                  </div>
-                  <p className="text-[13px] text-[var(--ink-primary)] leading-snug">
-                    {getSimpleEnglishForTerm(entry.term, entry.definition)}
-                  </p>
-                </div>
-                <p className="text-xs text-[var(--ink-secondary)] leading-relaxed">
-                  <AutoKeywordText text={entry.definition} />
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => onJumpToTable(entry.moduleId, entry.screenId)}
-                className="self-start inline-flex items-center gap-1 text-xs font-medium text-[var(--accent-terracotta)] hover:underline cursor-pointer"
+          {filteredGlossary.map((entry) => {
+            const modBar: Record<string, string> = {
+              m1: 'bg-[#D97757]',
+              m2: 'bg-[#0284C7]',
+              m3: 'bg-[#7C3AED]',
+              m4: 'bg-[#E11D48]',
+              m5: 'bg-[#2F7D57]',
+            };
+            return (
+              <div
+                key={entry.id}
+                className="card-tree-node rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden flex flex-col justify-between"
               >
-                View Decision Table ({entry.moduleId.toUpperCase()})
-                <ArrowUpRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          ))}
+                <div className={`h-1 w-full ${modBar[entry.moduleId] ?? 'bg-[#D97757]'}`} />
+                <div className="p-5 flex-1 flex flex-col justify-between gap-3">
+                  <div>
+                    <div className="flex items-start justify-between gap-2 mb-2.5">
+                      <h3 className="text-base font-semibold text-[var(--ink-primary)]">{entry.term}</h3>
+                      <span className="font-mono-code text-[10px] font-bold px-2 py-0.5 rounded bg-[var(--bg-subtle)] text-[var(--ink-secondary)] shrink-0">
+                        {entry.moduleId.toUpperCase()}
+                      </span>
+                    </div>
+                    <div className="rounded-xl bg-[var(--accent-amber-soft)]/55 border border-[var(--accent-amber)]/20 px-3 py-2 mb-2.5">
+                      <div className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-[var(--accent-terracotta)] mb-0.5">
+                        <Lightbulb className="w-3 h-3" />
+                        In Simple English
+                      </div>
+                      <p className="text-[13px] text-[var(--ink-primary)] leading-snug">
+                        <AutoKeywordText text={getSimpleEnglishForTerm(entry.term, entry.definition)} />
+                      </p>
+                    </div>
+                    <p className="text-xs text-[var(--ink-secondary)] leading-relaxed">
+                      <AutoKeywordText text={entry.definition} />
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onJumpToTable(entry.moduleId, entry.screenId)}
+                    className="self-start inline-flex items-center gap-1 text-xs font-semibold text-[var(--accent-terracotta)] hover:underline cursor-pointer"
+                  >
+                    View Decision Table ({entry.moduleId.toUpperCase()})
+                    <ArrowUpRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            );
+          })}
         </div>
       ) : (
         <div className="space-y-6">
@@ -531,21 +555,28 @@ export const ReferenceLibraryView: React.FC<ReferenceLibraryViewProps> = ({
 
             {tableStudyMode === 'browse' && filteredTables.length > 0 && (
               <div className="pt-2 border-t border-[var(--border-subtle)]">
-                <div className="text-[10.5px] font-semibold uppercase tracking-wider text-[var(--ink-muted)] mb-2">
-                  Quick Jump ({filteredTables.length})
-                </div>
-                <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto pr-1">
-                  {filteredTables.map((tbl) => (
-                    <a
-                      key={tbl.id}
-                      href={`#tbl-${tbl.id}`}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-[var(--accent-terracotta)]/30 bg-[var(--accent-clay-soft)]/45 text-[var(--accent-terracotta)] hover:bg-[var(--accent-clay-soft)] text-[11px] font-medium transition-colors"
-                    >
-                      <span className="font-mono-code text-[10px] opacity-80">{tbl.moduleId.toUpperCase()}</span>
-                      <span className="truncate max-w-[240px]">{tbl.title}</span>
-                    </a>
-                  ))}
-                </div>
+                <button
+                  type="button"
+                  onClick={() => setQuickJumpOpen((v) => !v)}
+                  className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-secondary)] hover:text-[var(--accent-terracotta)] transition-colors cursor-pointer"
+                >
+                  {quickJumpOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+                  Quick Jump Index ({filteredTables.length} tables)
+                </button>
+                {quickJumpOpen && (
+                  <div className="mt-2 flex flex-wrap gap-1.5 max-h-40 overflow-y-auto pr-1 animate-[cardReveal_150ms_ease-out]">
+                    {filteredTables.map((tbl) => (
+                      <a
+                        key={tbl.id}
+                        href={`#tbl-${tbl.id}`}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-[var(--accent-terracotta)]/30 bg-[var(--accent-clay-soft)]/45 text-[var(--accent-terracotta)] hover:bg-[var(--accent-clay-soft)] text-[11px] font-medium transition-colors"
+                      >
+                        <span className="font-mono-code text-[10px] opacity-80">{tbl.moduleId.toUpperCase()}</span>
+                        <span className="truncate max-w-[240px]">{tbl.title}</span>
+                      </a>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
           </div>

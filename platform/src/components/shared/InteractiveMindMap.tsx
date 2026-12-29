@@ -1,12 +1,16 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   ArrowUpRight,
   Check,
+  ChevronDown,
+  ChevronRight,
   Code2,
   Copy,
   Download,
+  GitBranch,
   Info,
+  LayoutGrid,
   Maximize2,
   Network,
   RotateCcw,
@@ -19,9 +23,8 @@ import {
   exportMindMapToMarkdown,
   exportMindMapToSvg,
   SVG_TONE_PALETTE,
-  toKeywordPhrase,
-  wrapMindMapLines,
   type MindMapBranch,
+  type MindMapLeaf,
   type MindMapTone,
   type StructuredMindMap,
 } from '../../utils/mindmap-builder';
@@ -34,337 +37,704 @@ interface DetailEntry {
   tone?: 'default' | 'warn' | 'rule' | 'code';
 }
 
-interface VisualNode {
+interface SelectedCardInfo {
   id: string;
-  label: string;
-  tag?: string;
-  fullTitle: string;
-  detail: string;
-  detailsList?: DetailEntry[];
-  badge?: string;
+  title: string;
+  subtitle?: string;
   tone: MindMapTone;
-  leafTone?: 'default' | 'warn' | 'rule' | 'code';
-  children: VisualNode[];
+  details: DetailEntry[];
 }
 
-interface PositionedNode {
-  node: VisualNode;
-  lines: string[];
-  tagWidth: number;
-  depth: number;
-  side: 'left' | 'right' | 'center';
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  parentX?: number;
-  parentY?: number;
-  hasHiddenChildren: boolean;
-  totalChildren: number;
+interface TreeEdge {
+  id: string;
+  fromId: string;
+  toId: string;
+  tone: MindMapTone;
+  d: string;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
 }
 
-function measureNodeBox(
-  node: VisualNode,
-  depth: number
-): { lines: string[]; w: number; h: number; tagWidth: number } {
-  if (depth === 0) {
-    const lines = wrapMindMapLines(node.label, 22);
-    const maxLen = Math.max(...lines.map((l) => l.length), 10);
-    const w = Math.min(260, Math.max(195, Math.round(maxLen * 8.2 + 38)));
-    const h = lines.length > 1 ? 74 : 58;
-    return { lines, w, h, tagWidth: 0 };
+const TONE_STYLES: Record<
+  MindMapTone,
+  {
+    accentBar: string;
+    dot: string;
+    ring: string;
+    softBg: string;
+    tagPill: string;
+    stroke: string;
   }
+> = {
+  terracotta: {
+    accentBar: 'bg-[#D97757]',
+    dot: 'bg-[#D97757]',
+    ring: 'ring-[#D97757]/50 border-[#D97757]',
+    softBg: 'bg-[#FDF2EE] dark:bg-[#2A1B16]/75',
+    tagPill: 'bg-[#FBE3D8] text-[#9A3F24] dark:bg-[#3B231B] dark:text-[#F6B299]',
+    stroke: '#D97757',
+  },
+  sky: {
+    accentBar: 'bg-[#0284C7]',
+    dot: 'bg-[#0284C7]',
+    ring: 'ring-[#0284C7]/50 border-[#0284C7]',
+    softBg: 'bg-[#F0F9FF] dark:bg-[#12222E]/75',
+    tagPill: 'bg-[#E0F2FE] text-[#075985] dark:bg-[#163145] dark:text-[#7DD3FC]',
+    stroke: '#0284C7',
+  },
+  sage: {
+    accentBar: 'bg-[#2F7D57]',
+    dot: 'bg-[#2F7D57]',
+    ring: 'ring-[#2F7D57]/50 border-[#2F7D57]',
+    softBg: 'bg-[#ECFDF5] dark:bg-[#13261E]/75',
+    tagPill: 'bg-[#D1FAE5] text-[#166534] dark:bg-[#163628] dark:text-[#86EFAC]',
+    stroke: '#2F7D57',
+  },
+  amber: {
+    accentBar: 'bg-[#D97706]',
+    dot: 'bg-[#D97706]',
+    ring: 'ring-[#D97706]/50 border-[#D97706]',
+    softBg: 'bg-[#FFFBEB] dark:bg-[#2A2112]/75',
+    tagPill: 'bg-[#FEF3C7] text-[#92400E] dark:bg-[#3D2E14] dark:text-[#FCD34D]',
+    stroke: '#D97706',
+  },
+  rose: {
+    accentBar: 'bg-[#E11D48]',
+    dot: 'bg-[#E11D48]',
+    ring: 'ring-[#E11D48]/50 border-[#E11D48]',
+    softBg: 'bg-[#FFF1F2] dark:bg-[#2C141A]/75',
+    tagPill: 'bg-[#FFE4E6] text-[#9F1239] dark:bg-[#421923] dark:text-[#FDA4AF]',
+    stroke: '#E11D48',
+  },
+  violet: {
+    accentBar: 'bg-[#7C3AED]',
+    dot: 'bg-[#7C3AED]',
+    ring: 'ring-[#7C3AED]/50 border-[#7C3AED]',
+    softBg: 'bg-[#F5F3FF] dark:bg-[#201830]/75',
+    tagPill: 'bg-[#EDE9FE] text-[#5B21B6] dark:bg-[#2E2147] dark:text-[#C4B5FD]',
+    stroke: '#7C3AED',
+  },
+};
 
-  const isLevel1 = depth === 1;
-  const maxCharsPerLine = isLevel1 ? 24 : 32;
-  const lines = wrapMindMapLines(node.label, maxCharsPerLine);
-  const maxLen = Math.max(...lines.map((l) => l.length), 6);
-
-  const tagWidth = !isLevel1 && node.tag ? Math.max(42, node.tag.length * 6.4 + 14) : 0;
-  const charPx = isLevel1 ? 7.2 : 6.5;
-  const leftPad = isLevel1 ? 26 : tagWidth > 0 ? tagWidth + 18 : 24;
-  const rightPad = 16;
-
-  const minW = isLevel1 ? 150 : 145;
-  const maxW = isLevel1 ? 245 : 335;
-  const w = Math.min(maxW, Math.max(minW, Math.round(maxLen * charPx + leftPad + rightPad)));
-  const h = isLevel1
-    ? lines.length > 1
-      ? 48
-      : 36
-    : lines.length > 1
-      ? 44
-      : 30;
-
-  return { lines, w, h, tagWidth };
+function leafToneToMindMapTone(leaf: MindMapLeaf, fallback: MindMapTone): MindMapTone {
+  if (leaf.tone === 'warn') return 'rose';
+  if (leaf.tone === 'rule') return 'amber';
+  if (leaf.tone === 'code') return 'violet';
+  return fallback;
 }
 
-function buildVisualTree(mm: StructuredMindMap): VisualNode {
-  const convertBranch = (br: MindMapBranch): VisualNode => {
-    const childNodes: VisualNode[] = [];
+interface CardTreeStageProps {
+  mindMap: StructuredMindMap;
+  treeStyle: 'cards' | 'leaves';
+  collapsed: Record<string, boolean>;
+  onToggleCollapse: (id: string) => void;
+  selectedCard: SelectedCardInfo | null;
+  onSelectCard: (info: SelectedCardInfo | null) => void;
+  hoveredId: string | null;
+  onHoverId: (id: string | null) => void;
+  zoom: number;
+  isModal: boolean;
+  compact: boolean;
+  onAutoFitScale?: (fitZoom: number) => void;
+}
 
-    if (br.children && br.children.length > 0) {
-      for (const ch of br.children) {
-        childNodes.push(convertBranch(ch));
+const CardTreeStage: React.FC<CardTreeStageProps> = ({
+  mindMap,
+  treeStyle,
+  collapsed,
+  onToggleCollapse,
+  selectedCard,
+  onSelectCard,
+  hoveredId,
+  onHoverId,
+  zoom,
+  isModal,
+  compact,
+  onAutoFitScale,
+}) => {
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const nodeElMap = useRef<Map<string, HTMLElement>>(new Map());
+  const panRef = useRef<{ active: boolean; x: number; y: number; sl: number; st: number }>({
+    active: false,
+    x: 0,
+    y: 0,
+    sl: 0,
+    st: 0,
+  });
+
+  const [edges, setEdges] = useState<TreeEdge[]>([]);
+  const [stageSize, setStageSize] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
+
+  const registerNode = useCallback((id: string) => {
+    return (el: HTMLElement | null) => {
+      if (el) nodeElMap.current.set(id, el);
+      else nodeElMap.current.delete(id);
+    };
+  }, []);
+
+  // Build expected edge pairs & ancestry map for hover highlighting
+  const { edgeSpecs, parentOf } = useMemo(() => {
+    const specs: { id: string; fromId: string; toId: string; tone: MindMapTone }[] = [];
+    const parents: Record<string, string> = {};
+    const rootId = mindMap.id;
+
+    for (const br of mindMap.branches) {
+      specs.push({ id: `${rootId}->${br.id}`, fromId: rootId, toId: br.id, tone: br.tone });
+      parents[br.id] = rootId;
+
+      if (collapsed[br.id]) continue;
+
+      // Section Mind Maps with sub-branches (row cards)
+      if (br.children && br.children.length > 0) {
+        for (const ch of br.children) {
+          specs.push({ id: `${br.id}->${ch.id}`, fromId: br.id, toId: ch.id, tone: ch.tone });
+          parents[ch.id] = br.id;
+
+          if (treeStyle === 'leaves' && !collapsed[ch.id]) {
+            ch.leaves.forEach((lf, li) => {
+              const lfId = `${ch.id}-lf-${li}`;
+              specs.push({
+                id: `${ch.id}->${lfId}`,
+                fromId: ch.id,
+                toId: lfId,
+                tone: leafToneToMindMapTone(lf, ch.tone),
+              });
+              parents[lfId] = ch.id;
+            });
+          }
+        }
+      } else if (treeStyle === 'leaves') {
+        // Table Mind Maps in Expanded Leaf Tree mode
+        br.leaves.forEach((lf, li) => {
+          const lfId = `${br.id}-lf-${li}`;
+          specs.push({
+            id: `${br.id}->${lfId}`,
+            fromId: br.id,
+            toId: lfId,
+            tone: leafToneToMindMapTone(lf, br.tone),
+          });
+          parents[lfId] = br.id;
+        });
       }
     }
+    return { edgeSpecs: specs, parentOf: parents };
+  }, [mindMap, treeStyle, collapsed]);
 
-    for (let i = 0; i < br.leaves.length; i++) {
-      const lf = br.leaves[i];
-      childNodes.push({
-        id: `${br.id}-lf-${i}`,
-        label: lf.keyword,
-        tag: lf.tag,
-        fullTitle: lf.label ? `${br.fullTitle ?? br.title} · ${lf.label}` : (br.fullTitle ?? br.title),
-        detail: lf.text,
-        detailsList: [
-          {
-            label: lf.label || 'Key Point',
-            tag: lf.tag,
-            text: lf.text,
-            tone: lf.tone,
-          },
-        ],
-        tone:
-          lf.tone === 'warn'
-            ? 'rose'
-            : lf.tone === 'rule'
-              ? 'amber'
-              : lf.tone === 'code'
-                ? 'violet'
-                : br.tone,
-        leafTone: lf.tone ?? 'default',
-        children: [],
-      });
+  // Measure DOM card edges and compute live cubic Bezier connectors
+  const recomputeEdges = useCallback(() => {
+    const stageEl = stageRef.current;
+    if (!stageEl) return;
+
+    const stageRect = stageEl.getBoundingClientRect();
+    const rawW = stageEl.offsetWidth;
+    const rawH = stageEl.offsetHeight;
+    if (rawW === 0 || rawH === 0) return;
+
+    const scaleX = stageRect.width / rawW || 1;
+    const scaleY = stageRect.height / rawH || 1;
+
+    setStageSize((prev) => (prev.w === rawW && prev.h === rawH ? prev : { w: rawW, h: rawH }));
+
+    const nextEdges: TreeEdge[] = [];
+    for (const spec of edgeSpecs) {
+      const fromEl = nodeElMap.current.get(spec.fromId);
+      const toEl = nodeElMap.current.get(spec.toId);
+      if (!fromEl || !toEl) continue;
+
+      const fRect = fromEl.getBoundingClientRect();
+      const tRect = toEl.getBoundingClientRect();
+
+      const x1 = (fRect.right - stageRect.left) / scaleX;
+      const y1 = (fRect.top + fRect.height / 2 - stageRect.top) / scaleY;
+      const x2 = (tRect.left - stageRect.left) / scaleX;
+      const y2 = (tRect.top + tRect.height / 2 - stageRect.top) / scaleY;
+
+      const dx = Math.max(24, (x2 - x1) * 0.52);
+      const d = `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${(x1 + dx).toFixed(1)} ${y1.toFixed(1)}, ${(x2 - dx).toFixed(1)} ${y2.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+      nextEdges.push({ ...spec, d, x1, y1, x2, y2 });
     }
+    setEdges(nextEdges);
+  }, [edgeSpecs]);
 
-    const detailsList: DetailEntry[] = br.leaves.map((l) => ({
-      label: l.label || 'Detail',
+  useLayoutEffect(() => {
+    recomputeEdges();
+    const raf = window.requestAnimationFrame(recomputeEdges);
+    return () => window.cancelAnimationFrame(raf);
+  }, [recomputeEdges, zoom, isModal]);
+
+  useEffect(() => {
+    const stageEl = stageRef.current;
+    if (!stageEl || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => recomputeEdges());
+    ro.observe(stageEl);
+    window.addEventListener('resize', recomputeEdges);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', recomputeEdges);
+    };
+  }, [recomputeEdges]);
+
+  // Expose ideal fit zoom for Full Screen / Fit button
+  useEffect(() => {
+    if (!onAutoFitScale || !viewportRef.current || stageSize.w === 0 || stageSize.h === 0) return;
+    const vp = viewportRef.current;
+    const availW = Math.max(320, vp.clientWidth - 24);
+    const availH = Math.max(240, vp.clientHeight - 24);
+    const fit = Math.min(1, availW / stageSize.w, availH / stageSize.h);
+    onAutoFitScale(Math.max(0.55, Number(fit.toFixed(2))));
+  }, [stageSize.w, stageSize.h, onAutoFitScale]);
+
+  // Compute active path nodes for hover/selection focus
+  const activeNodeSet = useMemo(() => {
+    const focusId = hoveredId ?? selectedCard?.id ?? null;
+    if (!focusId) return null;
+    const set = new Set<string>([focusId]);
+    let cur: string | undefined = focusId;
+    while (cur && parentOf[cur]) {
+      set.add(parentOf[cur]);
+      cur = parentOf[cur];
+    }
+    // Also include direct children of focused node
+    for (const spec of edgeSpecs) {
+      if (spec.fromId === focusId) set.add(spec.toId);
+    }
+    return set;
+  }, [hoveredId, selectedCard?.id, parentOf, edgeSpecs]);
+
+  const selectBranchCard = (br: MindMapBranch) => {
+    const details: DetailEntry[] = br.leaves.map((l) => ({
+      label: l.label || 'Key Point',
       tag: l.tag,
       text: l.text,
       tone: l.tone,
     }));
-
-    const detailSummary =
-      br.leaves.map((l) => (l.label ? `${l.label}: ${l.text}` : l.text)).join(' · ') ||
-      (br.children
-        ? `${br.children.length} sub-topics — click +/− to expand or click any keyword leaf.`
-        : br.title);
-
-    return {
-      id: br.id,
-      label: br.title,
-      fullTitle: br.fullTitle ?? br.title,
-      detail: detailSummary,
-      detailsList: detailsList.length > 0 ? detailsList : undefined,
-      badge: br.badge,
-      tone: br.tone,
-      children: childNodes,
-    };
-  };
-
-  return {
-    id: mm.id,
-    label: toKeywordPhrase(mm.shortTitle, 38),
-    fullTitle: mm.title,
-    detail: mm.examRule || mm.subtitle,
-    tone: 'terracotta',
-    children: mm.branches.map(convertBranch),
-  };
-}
-
-function computeTreeLayout(
-  root: VisualNode,
-  collapsed: Record<string, boolean>,
-  layout: 'radial' | 'tree'
-): { nodes: PositionedNode[]; width: number; height: number } {
-  const H_GAP = 46;
-  const V_GAP = 9;
-  const BRANCH_GAP = 16;
-  const PADDING_X = 24;
-  const PADDING_Y = 20;
-
-  const getVisibleChildren = (n: VisualNode) => (collapsed[n.id] ? [] : n.children);
-
-  const measureHeight = (n: VisualNode, depth: number): number => {
-    const { h } = measureNodeBox(n, depth);
-    const kids = getVisibleChildren(n);
-    if (kids.length === 0) return h;
-    const gap = depth === 0 ? BRANCH_GAP : V_GAP;
-    const kidsH =
-      kids.reduce((sum, k) => sum + measureHeight(k, depth + 1), 0) +
-      Math.max(0, kids.length - 1) * gap;
-    return Math.max(h, kidsH);
-  };
-
-  const nodes: PositionedNode[] = [];
-
-  if (layout === 'tree' || root.children.length < 3) {
-    const placeRight = (
-      n: VisualNode,
-      depth: number,
-      x: number,
-      topY: number,
-      parentAnchor?: { x: number; y: number }
-    ): number => {
-      const { lines, w, h, tagWidth } = measureNodeBox(n, depth);
-      const kids = getVisibleChildren(n);
-      const subtreeH = measureHeight(n, depth);
-      const cy = topY + subtreeH / 2;
-
-      nodes.push({
-        node: n,
-        lines,
-        tagWidth,
-        depth,
-        side: depth === 0 ? 'center' : 'right',
-        x,
-        y: cy - h / 2,
-        w,
-        h,
-        parentX: parentAnchor?.x,
-        parentY: parentAnchor?.y,
-        hasHiddenChildren: Boolean(collapsed[n.id]) && n.children.length > 0,
-        totalChildren: n.children.length,
-      });
-
-      if (kids.length > 0) {
-        const gap = depth === 0 ? BRANCH_GAP : V_GAP;
-        const kidsTotalH =
-          kids.reduce((sum, k) => sum + measureHeight(k, depth + 1), 0) +
-          Math.max(0, kids.length - 1) * gap;
-        let childY = cy - kidsTotalH / 2;
-        for (const k of kids) {
-          const kh = measureHeight(k, depth + 1);
-          placeRight(k, depth + 1, x + w + H_GAP, childY, { x: x + w, y: cy });
-          childY += kh + gap;
-        }
-      }
-
-      return subtreeH;
-    };
-
-    const totalH = placeRight(root, 0, PADDING_X, PADDING_Y);
-    const maxX = Math.max(...nodes.map((n) => n.x + n.w), 680);
-    return {
-      nodes,
-      width: maxX + PADDING_X,
-      height: Math.max(260, totalH + PADDING_Y * 2),
-    };
-  }
-
-  // SYMMETRIC BALANCED RADIAL (Center Hub -> Right half flows right, Left half flows left)
-  const rightCount = Math.ceil(root.children.length / 2);
-  const rightKids = root.children.slice(0, rightCount);
-  const leftKids = root.children.slice(rightCount);
-
-  const measureSideWidth = (n: VisualNode, depth: number): number => {
-    const { w } = measureNodeBox(n, depth);
-    const kids = getVisibleChildren(n);
-    if (kids.length === 0) return w;
-    return w + H_GAP + Math.max(...kids.map((k) => measureSideWidth(k, depth + 1)));
-  };
-
-  const leftSpanW =
-    leftKids.length > 0 ? Math.max(...leftKids.map((k) => measureSideWidth(k, 1))) : 0;
-  const rightSpanW =
-    rightKids.length > 0 ? Math.max(...rightKids.map((k) => measureSideWidth(k, 1))) : 0;
-
-  const rootBox = measureNodeBox(root, 0);
-  const rootX = PADDING_X + leftSpanW + (leftSpanW > 0 ? H_GAP : 0);
-
-  const leftTotalH =
-    leftKids.reduce((s, k) => s + measureHeight(k, 1), 0) +
-    Math.max(0, leftKids.length - 1) * BRANCH_GAP;
-  const rightTotalH =
-    rightKids.reduce((s, k) => s + measureHeight(k, 1), 0) +
-    Math.max(0, rightKids.length - 1) * BRANCH_GAP;
-
-  const bodyH = Math.max(rootBox.h + 40, leftTotalH, rightTotalH, 220);
-  const rootCY = PADDING_Y + bodyH / 2;
-
-  nodes.push({
-    node: root,
-    lines: rootBox.lines,
-    tagWidth: 0,
-    depth: 0,
-    side: 'center',
-    x: rootX,
-    y: rootCY - rootBox.h / 2,
-    w: rootBox.w,
-    h: rootBox.h,
-    hasHiddenChildren: false,
-    totalChildren: root.children.length,
-  });
-
-  const placeSide = (
-    n: VisualNode,
-    depth: number,
-    anchorX: number,
-    topY: number,
-    side: 'left' | 'right',
-    parentAnchor: { x: number; y: number }
-  ) => {
-    const { lines, w, h, tagWidth } = measureNodeBox(n, depth);
-    const kids = getVisibleChildren(n);
-    const subtreeH = measureHeight(n, depth);
-    const cy = topY + subtreeH / 2;
-    const x = side === 'right' ? anchorX : anchorX - w;
-
-    nodes.push({
-      node: n,
-      lines,
-      tagWidth,
-      depth,
-      side,
-      x,
-      y: cy - h / 2,
-      w,
-      h,
-      parentX: parentAnchor.x,
-      parentY: parentAnchor.y,
-      hasHiddenChildren: Boolean(collapsed[n.id]) && n.children.length > 0,
-      totalChildren: n.children.length,
-    });
-
-    if (kids.length > 0) {
-      const kidsTotalH =
-        kids.reduce((sum, k) => sum + measureHeight(k, depth + 1), 0) +
-        Math.max(0, kids.length - 1) * V_GAP;
-      let childY = cy - kidsTotalH / 2;
-      for (const k of kids) {
-        const kh = measureHeight(k, depth + 1);
-        const nextAnchorX = side === 'right' ? x + w + H_GAP : x - H_GAP;
-        const outX = side === 'right' ? x + w : x;
-        placeSide(k, depth + 1, nextAnchorX, childY, side, { x: outX, y: cy });
-        childY += kh + V_GAP;
+    if (details.length === 0 && br.children && br.children.length > 0) {
+      for (const ch of br.children) {
+        details.push({
+          label: ch.fullTitle ?? ch.title,
+          tag: 'TOPIC',
+          text: ch.leaves.map((l) => (l.tag ? `[${l.tag}] ${l.text}` : l.text)).join(' · ') || ch.title,
+        });
       }
     }
-  };
-
-  let ry = rootCY - rightTotalH / 2;
-  for (const rk of rightKids) {
-    const kh = measureHeight(rk, 1);
-    placeSide(rk, 1, rootX + rootBox.w + H_GAP, ry, 'right', {
-      x: rootX + rootBox.w,
-      y: rootCY,
+    onSelectCard({
+      id: br.id,
+      title: br.fullTitle ?? br.title,
+      subtitle: br.subtitle,
+      tone: br.tone,
+      details,
     });
-    ry += kh + BRANCH_GAP;
-  }
-
-  let ly = rootCY - leftTotalH / 2;
-  for (const lk of leftKids) {
-    const kh = measureHeight(lk, 1);
-    placeSide(lk, 1, rootX - H_GAP, ly, 'left', { x: rootX, y: rootCY });
-    ly += kh + BRANCH_GAP;
-  }
-
-  return {
-    nodes,
-    width: rootX + rootBox.w + (rightSpanW > 0 ? H_GAP + rightSpanW : 0) + PADDING_X,
-    height: Math.max(280, bodyH + PADDING_Y * 2),
   };
-}
+
+  const selectLeafCard = (br: MindMapBranch, lf: MindMapLeaf, lfId: string) => {
+    onSelectCard({
+      id: lfId,
+      title: lf.label ? `${br.fullTitle ?? br.title} · ${lf.label}` : (br.fullTitle ?? br.title),
+      tone: leafToneToMindMapTone(lf, br.tone),
+      details: [
+        {
+          label: lf.label || 'Engineering Rule',
+          tag: lf.tag,
+          text: lf.text,
+          tone: lf.tone,
+        },
+      ],
+    });
+  };
+
+  const renderInlineLeafRows = (leaves: MindMapLeaf[], parentTone: MindMapTone) => (
+    <div className="divide-y divide-[var(--border-subtle)]/75">
+      {leaves.map((lf, li) => {
+        const lTone = leafToneToMindMapTone(lf, parentTone);
+        const lStyle = TONE_STYLES[lTone];
+        const isTrap = lf.tone === 'warn';
+        return (
+          <div
+            key={li}
+            className={`px-3.5 py-2 flex items-start gap-2.5 text-[12px] leading-snug ${
+              isTrap ? 'bg-[var(--accent-rose-soft)]/50' : ''
+            }`}
+          >
+            <span
+              className={`shrink-0 mt-0.5 font-mono-code text-[9.5px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md ${lStyle.tagPill}`}
+            >
+              {lf.tag || 'KEY'}
+            </span>
+            <span className="text-[var(--ink-secondary)] break-words min-w-0">
+              <AutoKeywordText text={lf.text} />
+            </span>
+          </div>
+        );
+      })}
+    </div>
+  );
+
+  const renderLeafCardsColumn = (parentBr: MindMapBranch) => (
+    <div className="flex flex-col gap-2.5 justify-center">
+      {parentBr.leaves.map((lf, li) => {
+        const lfId = `${parentBr.id}-lf-${li}`;
+        const lTone = leafToneToMindMapTone(lf, parentBr.tone);
+        const lStyle = TONE_STYLES[lTone];
+        const isSelected = selectedCard?.id === lfId;
+        const isDimmed = activeNodeSet !== null && !activeNodeSet.has(lfId);
+        const isTrap = lf.tone === 'warn';
+
+        return (
+          <div
+            key={lfId}
+            ref={registerNode(lfId)}
+            onClick={(e) => {
+              e.stopPropagation();
+              selectLeafCard(parentBr, lf, lfId);
+            }}
+            onMouseEnter={() => onHoverId(lfId)}
+            onMouseLeave={() => onHoverId(null)}
+            className={`card-tree-node w-[285px] sm:w-[320px] rounded-xl border bg-[var(--bg-surface)] overflow-hidden cursor-pointer ${
+              isSelected
+                ? `ring-2 ${lStyle.ring}`
+                : isTrap
+                  ? 'border-[var(--accent-rose)]/40 bg-[var(--accent-rose-soft)]/35'
+                  : 'border-[var(--border-subtle)] hover:border-[var(--border-strong)]'
+            } ${isDimmed ? 'opacity-55' : 'opacity-100'}`}
+          >
+            <div className="px-3 py-2 flex items-start gap-2 text-[12px] leading-snug">
+              <span
+                className={`shrink-0 mt-0.5 font-mono-code text-[9.5px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md ${lStyle.tagPill}`}
+              >
+                {lf.tag || 'KEY'}
+              </span>
+              <div className="min-w-0 flex-1">
+                {lf.label && (
+                  <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)] mb-0.5">
+                    {lf.label}
+                  </div>
+                )}
+                <div className="text-[var(--ink-primary)] break-words">
+                  <AutoKeywordText text={lf.text} />
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+
+  const scaledW = stageSize.w > 0 ? Math.ceil(stageSize.w * zoom) : undefined;
+  const scaledH = stageSize.h > 0 ? Math.ceil(stageSize.h * zoom) : undefined;
+
+  return (
+    <div
+      ref={viewportRef}
+      onMouseDown={(e) => {
+        if (!viewportRef.current) return;
+        if ((e.target as HTMLElement).closest('[data-card-interactive="true"], button')) return;
+        panRef.current = {
+          active: true,
+          x: e.clientX,
+          y: e.clientY,
+          sl: viewportRef.current.scrollLeft,
+          st: viewportRef.current.scrollTop,
+        };
+      }}
+      onMouseMove={(e) => {
+        if (!panRef.current.active || !viewportRef.current) return;
+        viewportRef.current.scrollLeft = panRef.current.sl - (e.clientX - panRef.current.x);
+        viewportRef.current.scrollTop = panRef.current.st - (e.clientY - panRef.current.y);
+      }}
+      onMouseUp={() => {
+        panRef.current.active = false;
+      }}
+      onMouseLeave={() => {
+        panRef.current.active = false;
+      }}
+      className={`overflow-auto bg-dot-grid cursor-grab active:cursor-grabbing ${
+        isModal
+          ? 'flex-1 min-h-0 p-3 sm:p-5'
+          : compact
+            ? 'max-h-[580px] p-2'
+            : 'max-h-[680px] p-3'
+      }`}
+    >
+      {/* Sized outer wrapper guarantees accurate scrollbars when scaled */}
+      <div
+        className="relative mx-auto"
+        style={{
+          width: scaledW ? `${scaledW}px` : 'max-content',
+          height: scaledH ? `${scaledH}px` : 'auto',
+          minWidth: scaledW ? `${scaledW}px` : undefined,
+        }}
+      >
+        <div
+          ref={stageRef}
+          style={{
+            transform: zoom === 1 ? undefined : `scale(${zoom})`,
+            transformOrigin: 'top left',
+          }}
+          className="relative inline-flex items-center gap-12 sm:gap-14 p-5 sm:p-7 select-none"
+        >
+          {/* Live Synchronized SVG Bezier Connector Layer */}
+          <svg
+            width={stageSize.w || 1}
+            height={stageSize.h || 1}
+            className="pointer-events-none absolute inset-0 overflow-visible z-0"
+            aria-hidden="true"
+          >
+            {edges.map((edge) => {
+              const pal = SVG_TONE_PALETTE[edge.tone] ?? SVG_TONE_PALETTE.terracotta;
+              const isHighlighted =
+                activeNodeSet !== null &&
+                activeNodeSet.has(edge.fromId) &&
+                activeNodeSet.has(edge.toId);
+              const isDimmed = activeNodeSet !== null && !isHighlighted;
+              return (
+                <g key={edge.id}>
+                  <path
+                    d={edge.d}
+                    fill="none"
+                    stroke={pal.stroke}
+                    strokeWidth={isHighlighted ? 2.8 : 2}
+                    strokeLinecap="round"
+                    opacity={isHighlighted ? 1 : isDimmed ? 0.25 : 0.72}
+                    style={{ transition: 'opacity 150ms ease, stroke-width 150ms ease' }}
+                  />
+                  <circle
+                    cx={edge.x1}
+                    cy={edge.y1}
+                    r={3.2}
+                    fill={pal.stroke}
+                    opacity={isHighlighted ? 1 : isDimmed ? 0.25 : 0.8}
+                  />
+                  <circle
+                    cx={edge.x2}
+                    cy={edge.y2}
+                    r={3.2}
+                    fill={pal.stroke}
+                    opacity={isHighlighted ? 1 : isDimmed ? 0.25 : 0.8}
+                  />
+                </g>
+              );
+            })}
+          </svg>
+
+          {/* Column 1: Root Topic Card */}
+          <div
+            ref={registerNode(mindMap.id)}
+            data-card-interactive="true"
+            onClick={() =>
+              onSelectCard({
+                id: mindMap.id,
+                title: mindMap.title,
+                subtitle: mindMap.subtitle,
+                tone: 'terracotta',
+                details: mindMap.examRule
+                  ? [{ label: 'Core Exam Rule', tag: 'RULE', text: mindMap.examRule, tone: 'rule' }]
+                  : [{ label: 'Overview', tag: 'MAP', text: mindMap.subtitle }],
+              })
+            }
+            onMouseEnter={() => onHoverId(mindMap.id)}
+            onMouseLeave={() => onHoverId(null)}
+            className={`relative z-10 card-tree-node w-[225px] sm:w-[245px] shrink-0 rounded-2xl bg-[#18181B] text-white border-2 overflow-hidden cursor-pointer ${
+              selectedCard?.id === mindMap.id
+                ? 'border-[#F29D80] ring-2 ring-[#D97757]/45'
+                : 'border-[#D97757]/85 hover:border-[#F29D80]'
+            }`}
+          >
+            <div className="h-1.5 w-full bg-gradient-to-r from-[#D97757] via-[#F29D80] to-[#E9A58D]" />
+            <div className="p-4 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-mono-code text-[10px] font-bold uppercase tracking-[0.12em] text-[#F29D80]">
+                  {mindMap.moduleId.toUpperCase()} · {mindMap.kind === 'section' ? 'SECTION TREE' : 'DECISION TREE'}
+                </span>
+                <span className="font-mono-code text-[10px] px-1.5 py-0.5 rounded bg-white/10 text-zinc-200">
+                  {mindMap.branches.length}
+                </span>
+              </div>
+              <h4 className="text-[14.5px] font-bold leading-snug text-white">
+                {mindMap.shortTitle}
+              </h4>
+              <p className="text-[11px] text-zinc-400 leading-snug">
+                {mindMap.topicCluster}
+              </p>
+            </div>
+          </div>
+
+          {/* Column 2+: Branch Cards & Child Trees */}
+          <div className="relative z-10 flex flex-col gap-4 justify-center">
+            {mindMap.branches.map((br) => {
+              const style = TONE_STYLES[br.tone] ?? TONE_STYLES.terracotta;
+              const isCollapsed = Boolean(collapsed[br.id]);
+              const hasSubBranches = Boolean(br.children && br.children.length > 0);
+              const hasExpandableLeaves = treeStyle === 'leaves' && br.leaves.length > 0;
+              const hasInlineBody = !hasSubBranches && treeStyle === 'cards' && br.leaves.length > 0;
+              const isSelected = selectedCard?.id === br.id;
+              const isDimmed = activeNodeSet !== null && !activeNodeSet.has(br.id);
+
+              return (
+                <div key={br.id} className="flex items-center gap-10 sm:gap-12">
+                  {/* Level-1 Structured Branch Card */}
+                  <div
+                    ref={registerNode(br.id)}
+                    data-card-interactive="true"
+                    onClick={() => selectBranchCard(br)}
+                    onMouseEnter={() => onHoverId(br.id)}
+                    onMouseLeave={() => onHoverId(null)}
+                    className={`card-tree-node rounded-2xl border bg-[var(--bg-surface)] overflow-hidden cursor-pointer shrink-0 ${
+                      hasInlineBody
+                        ? 'w-[340px] sm:w-[390px]'
+                        : hasSubBranches
+                          ? 'w-[250px] sm:w-[270px]'
+                          : 'w-[240px] sm:w-[265px]'
+                    } ${
+                      isSelected
+                        ? `ring-2 ${style.ring}`
+                        : 'border-[var(--border-subtle)] hover:border-[var(--border-strong)]'
+                    } ${isDimmed ? 'opacity-50' : 'opacity-100'}`}
+                  >
+                    {/* Colored Top Accent Stripe */}
+                    <div className={`h-1 w-full ${style.accentBar}`} />
+
+                    {/* Card Header */}
+                    <div
+                      className={`px-3.5 py-2.5 flex items-start justify-between gap-2 ${
+                        hasInlineBody && !isCollapsed ? `${style.softBg} border-b border-[var(--border-subtle)]/80` : ''
+                      }`}
+                    >
+                      <div className="flex items-start gap-2 min-w-0">
+                        <span className={`w-2.5 h-2.5 rounded-full shrink-0 mt-1 ${style.dot}`} />
+                        <div className="min-w-0">
+                          <div className="text-[13px] font-bold text-[var(--ink-primary)] leading-snug">
+                            {br.fullTitle ?? br.title}
+                          </div>
+                          {br.badge && (
+                            <span
+                              className={`inline-block mt-1 font-mono-code text-[9.5px] font-bold uppercase px-1.5 py-0.5 rounded ${style.tagPill}`}
+                            >
+                              {br.badge}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      {(hasSubBranches || hasExpandableLeaves || hasInlineBody) && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onToggleCollapse(br.id);
+                          }}
+                          title={isCollapsed ? 'Expand branch' : 'Fold branch'}
+                          className="shrink-0 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[10.5px] font-mono-code font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] cursor-pointer"
+                        >
+                          {isCollapsed ? (
+                            <>
+                              <ChevronRight className="w-3 h-3" />
+                              <span>{hasSubBranches ? br.children!.length : br.leaves.length}</span>
+                            </>
+                          ) : (
+                            <ChevronDown className="w-3 h-3" />
+                          )}
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Inline Tagged Rows inside Card (Default Heptabase Card-Tree mode!) */}
+                    {hasInlineBody && !isCollapsed && renderInlineLeafRows(br.leaves, br.tone)}
+
+                    {/* Section Matrix Card: show concise Rule/Lab preview inside header card */}
+                    {hasSubBranches && br.leaves.length > 0 && !isCollapsed && (
+                      <div className="px-3.5 py-2 border-t border-[var(--border-subtle)]/75 bg-[var(--bg-subtle)]/40 text-[11px] text-[var(--ink-secondary)] leading-snug">
+                        <span className="font-mono-code text-[9.5px] font-bold uppercase px-1.5 py-0.5 rounded bg-[var(--accent-amber-soft)] text-[var(--accent-amber)] mr-1.5">
+                          {br.leaves[0].tag || 'RULE'}
+                        </span>
+                        <AutoKeywordText text={br.leaves[0].keyword} />
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Level-2 Sub-Branch Cards (for Big Section Mind Maps) */}
+                  {hasSubBranches && !isCollapsed && (
+                    <div className="flex flex-col gap-3 justify-center">
+                      {br.children!.map((ch) => {
+                        const cStyle = TONE_STYLES[ch.tone] ?? style;
+                        const cCollapsed = Boolean(collapsed[ch.id]);
+                        const cSelected = selectedCard?.id === ch.id;
+                        const cDimmed = activeNodeSet !== null && !activeNodeSet.has(ch.id);
+
+                        return (
+                          <div key={ch.id} className="flex items-center gap-9">
+                            <div
+                              ref={registerNode(ch.id)}
+                              data-card-interactive="true"
+                              onClick={() => selectBranchCard(ch)}
+                              onMouseEnter={() => onHoverId(ch.id)}
+                              onMouseLeave={() => onHoverId(null)}
+                              className={`card-tree-node rounded-xl border bg-[var(--bg-surface)] overflow-hidden cursor-pointer shrink-0 ${
+                                treeStyle === 'cards' ? 'w-[300px] sm:w-[335px]' : 'w-[220px] sm:w-[240px]'
+                              } ${
+                                cSelected
+                                  ? `ring-2 ${cStyle.ring}`
+                                  : 'border-[var(--border-subtle)] hover:border-[var(--border-strong)]'
+                              } ${cDimmed ? 'opacity-50' : 'opacity-100'}`}
+                            >
+                              <div className={`h-0.5 w-full ${cStyle.accentBar}`} />
+                              <div className="px-3 py-2 flex items-start justify-between gap-2 bg-[var(--bg-subtle)]/35">
+                                <div className="flex items-start gap-2 min-w-0">
+                                  <span className={`w-2 h-2 rounded-full shrink-0 mt-1.5 ${cStyle.dot}`} />
+                                  <span className="text-[12.5px] font-semibold text-[var(--ink-primary)] leading-snug">
+                                    {ch.fullTitle ?? ch.title}
+                                  </span>
+                                </div>
+                                {ch.leaves.length > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      onToggleCollapse(ch.id);
+                                    }}
+                                    className="shrink-0 p-0.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-muted)] hover:text-[var(--ink-primary)] cursor-pointer"
+                                    title={cCollapsed ? 'Expand details' : 'Fold details'}
+                                  >
+                                    {cCollapsed ? (
+                                      <ChevronRight className="w-3 h-3" />
+                                    ) : (
+                                      <ChevronDown className="w-3 h-3" />
+                                    )}
+                                  </button>
+                                )}
+                              </div>
+
+                              {treeStyle === 'cards' && !cCollapsed && ch.leaves.length > 0 && (
+                                <div className="border-t border-[var(--border-subtle)]/70">
+                                  {renderInlineLeafRows(ch.leaves, ch.tone)}
+                                </div>
+                              )}
+                            </div>
+
+                            {/* Level-3 Leaf Cards when in Expanded Leaf Tree mode */}
+                            {treeStyle === 'leaves' && !cCollapsed && ch.leaves.length > 0 && (
+                              renderLeafCardsColumn(ch)
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {/* Level-2 Leaf Cards for Table Mind Maps when in Expanded Leaf Tree mode */}
+                  {!hasSubBranches && hasExpandableLeaves && !isCollapsed && renderLeafCardsColumn(br)}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
 
 interface InteractiveMindMapProps {
   mindMap: StructuredMindMap;
@@ -373,16 +743,20 @@ interface InteractiveMindMapProps {
   onJumpToLesson?: (moduleId: string, screenId: string) => void;
 }
 
-function buildInitialCollapsed(root: VisualNode, level: 'all' | 'top'): Record<string, boolean> {
+function buildInitialCollapsed(mm: StructuredMindMap, level: 'all' | 'top'): Record<string, boolean> {
   const map: Record<string, boolean> = {};
   if (level === 'all') return map;
-  const walk = (n: VisualNode, depth: number) => {
-    if (depth >= 2 && n.children.length > 0) {
-      map[n.id] = true;
+  // In 'top' mode (for Big Sections with many rows), show Root -> Matrix Cards -> Row Card Titles cleanly,
+  // collapsing each row card's body until clicked so the whole section fits cleanly on screen!
+  for (const br of mm.branches) {
+    if (br.children && br.children.length > 0) {
+      for (const ch of br.children) {
+        if (ch.leaves.length > 0) {
+          map[ch.id] = true;
+        }
+      }
     }
-    n.children.forEach((c) => walk(c, depth + 1));
-  };
-  walk(root, 0);
+  }
   return map;
 }
 
@@ -392,31 +766,21 @@ export const InteractiveMindMap: React.FC<InteractiveMindMapProps> = ({
   compact = false,
   onJumpToLesson,
 }) => {
-  const rootNode = useMemo(() => buildVisualTree(mindMap), [mindMap]);
-  // Left-to-Right Tree is the default for BOTH tables and sections:
-  // natural left-to-right reading order + crisp vertical & horizontal screen fill!
-  const [layoutMode, setLayoutMode] = useState<'tree' | 'radial'>('tree');
+  const [treeStyle, setTreeStyle] = useState<'cards' | 'leaves'>('cards');
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>(() =>
-    buildInitialCollapsed(rootNode, defaultExpandedLevel)
+    buildInitialCollapsed(mindMap, defaultExpandedLevel)
   );
-  const [selectedNode, setSelectedNode] = useState<VisualNode | null>(null);
+  const [selectedCard, setSelectedCard] = useState<SelectedCardInfo | null>(null);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
+  const [fitZoom, setFitZoom] = useState(1);
   const [copiedMd, setCopiedMd] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
-  const modalCanvasRef = useRef<HTMLDivElement>(null);
-  const panRef = useRef<{ active: boolean; x: number; y: number; sl: number; st: number }>({
-    active: false,
-    x: 0,
-    y: 0,
-    sl: 0,
-    st: 0,
-  });
 
   useEffect(() => {
-    setCollapsed(buildInitialCollapsed(rootNode, defaultExpandedLevel));
-    setSelectedNode(null);
-  }, [rootNode, defaultExpandedLevel]);
+    setCollapsed(buildInitialCollapsed(mindMap, defaultExpandedLevel));
+    setSelectedCard(null);
+  }, [mindMap, defaultExpandedLevel]);
 
   useEffect(() => {
     if (!fullscreen) return;
@@ -425,21 +789,16 @@ export const InteractiveMindMap: React.FC<InteractiveMindMapProps> = ({
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setFullscreen(false);
       else if (e.key === '+' || e.key === '=')
-        setZoom((z) => Math.min(2.4, Number((z + 0.2).toFixed(2))));
-      else if (e.key === '-') setZoom((z) => Math.max(0.5, Number((z - 0.2).toFixed(2))));
-      else if (e.key === '0') setZoom(1);
+        setZoom((z) => Math.min(1.8, Number((z + 0.15).toFixed(2))));
+      else if (e.key === '-') setZoom((z) => Math.max(0.55, Number((z - 0.15).toFixed(2))));
+      else if (e.key === '0') setZoom(fitZoom);
     };
     window.addEventListener('keydown', onKey);
     return () => {
       document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', onKey);
     };
-  }, [fullscreen]);
-
-  const { nodes, width, height } = useMemo(
-    () => computeTreeLayout(rootNode, collapsed, layoutMode),
-    [rootNode, collapsed, layoutMode]
-  );
+  }, [fullscreen, fitZoom]);
 
   const toggleCollapse = (id: string) => {
     setCollapsed((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -449,11 +808,12 @@ export const InteractiveMindMap: React.FC<InteractiveMindMapProps> = ({
 
   const collapseToBranches = () => {
     const next: Record<string, boolean> = {};
-    const walk = (n: VisualNode, depth: number) => {
-      if (depth >= 1 && n.children.length > 0) next[n.id] = true;
-      n.children.forEach((c) => walk(c, depth + 1));
-    };
-    walk(rootNode, 0);
+    for (const br of mindMap.branches) {
+      next[br.id] = true;
+      if (br.children) {
+        for (const ch of br.children) next[ch.id] = true;
+      }
+    }
     setCollapsed(next);
   };
 
@@ -476,295 +836,22 @@ export const InteractiveMindMap: React.FC<InteractiveMindMapProps> = ({
     URL.revokeObjectURL(url);
   };
 
-  const renderSvgCanvas = (isModal = false) => {
-    const scaledW = Math.round(width * zoom);
-    const scaledH = Math.round(height * zoom);
-    const dotPatternId = `dotgrid-${mindMap.id}-${isModal ? 'm' : 'i'}`;
-
-    return (
-      <div
-        ref={isModal ? modalCanvasRef : undefined}
-        onMouseDown={(e) => {
-          if (!isModal || !modalCanvasRef.current) return;
-          if ((e.target as HTMLElement).closest('g.cursor-pointer')) return;
-          panRef.current = {
-            active: true,
-            x: e.clientX,
-            y: e.clientY,
-            sl: modalCanvasRef.current.scrollLeft,
-            st: modalCanvasRef.current.scrollTop,
-          };
-        }}
-        onMouseMove={(e) => {
-          if (!isModal || !panRef.current.active || !modalCanvasRef.current) return;
-          modalCanvasRef.current.scrollLeft = panRef.current.sl - (e.clientX - panRef.current.x);
-          modalCanvasRef.current.scrollTop = panRef.current.st - (e.clientY - panRef.current.y);
-        }}
-        onMouseUp={() => {
-          panRef.current.active = false;
-        }}
-        onMouseLeave={() => {
-          panRef.current.active = false;
-        }}
-        className={`overflow-auto bg-[var(--bg-canvas)] ${
-          isModal
-            ? 'flex-1 min-h-0 p-4 sm:p-6 flex items-center justify-center cursor-grab active:cursor-grabbing'
-            : compact
-              ? 'max-h-[540px] p-2.5'
-              : 'max-h-[660px] p-3.5'
-        }`}
-      >
-        <svg
-          width={zoom === 1 ? undefined : scaledW}
-          height={zoom === 1 ? undefined : scaledH}
-          viewBox={`0 0 ${width} ${height}`}
-          preserveAspectRatio="xMidYMid meet"
-          style={
-            zoom === 1
-              ? isModal
-                ? { width: '100%', height: '100%', maxHeight: '100%', maxWidth: '100%' }
-                : { width: '100%', maxWidth: `${width}px`, height: 'auto' }
-              : { minWidth: `${scaledW}px`, minHeight: `${scaledH}px` }
-          }
-          className="mx-auto select-none block shrink-0"
-          role="img"
-          aria-label={`${mindMap.title} Mind Map`}
-        >
-          <defs>
-            <pattern id={dotPatternId} width="20" height="20" patternUnits="userSpaceOnUse">
-              <circle
-                cx="2"
-                cy="2"
-                r="1"
-                fill="currentColor"
-                className="text-zinc-300/80 dark:text-zinc-700/70"
-              />
-            </pattern>
-            <filter id={`shadow-${dotPatternId}`} x="-10%" y="-15%" width="120%" height="140%">
-              <feDropShadow dx="0" dy="2" stdDeviation="3" floodColor="#000000" floodOpacity="0.07" />
-            </filter>
-          </defs>
-
-          {/* Subtle Dot Grid Background */}
-          <rect width={width} height={height} fill={`url(#${dotPatternId})`} rx="12" />
-
-          {/* Curved Bezier Connectors */}
-          <g>
-            {nodes.map((pn) => {
-              if (pn.parentX === undefined || pn.parentY === undefined) return null;
-              const pal = SVG_TONE_PALETTE[pn.node.tone] ?? SVG_TONE_PALETTE.terracotta;
-              const targetX = pn.side === 'left' ? pn.x + pn.w : pn.x;
-              const targetY = pn.y + pn.h / 2;
-              const dx = (targetX - pn.parentX) * 0.52;
-              const d = `M ${pn.parentX} ${pn.parentY} C ${pn.parentX + dx} ${pn.parentY}, ${targetX - dx} ${targetY}, ${targetX} ${targetY}`;
-              const isHighlighted = hoveredId === pn.node.id || selectedNode?.id === pn.node.id;
-
-              return (
-                <path
-                  key={`edge-${pn.node.id}`}
-                  d={d}
-                  fill="none"
-                  stroke={pal.stroke}
-                  strokeWidth={pn.depth === 1 ? (isHighlighted ? 3 : 2.3) : isHighlighted ? 2.2 : 1.5}
-                  strokeLinecap="round"
-                  opacity={isHighlighted ? 1 : pn.depth === 1 ? 0.88 : 0.65}
-                />
-              );
-            })}
-          </g>
-
-          {/* Multi-Line Pill Nodes */}
-          <g>
-            {nodes.map((pn) => {
-              const pal = SVG_TONE_PALETTE[pn.node.tone] ?? SVG_TONE_PALETTE.terracotta;
-              const isSelected = selectedNode?.id === pn.node.id;
-              const isHovered = hoveredId === pn.node.id;
-              const cy = pn.y + pn.h / 2;
-
-              if (pn.depth === 0) {
-                const startY = pn.lines.length > 1 ? pn.y + 39 : pn.y + 41;
-                return (
-                  <g
-                    key={pn.node.id}
-                    onClick={() => setSelectedNode(pn.node)}
-                    onMouseEnter={() => setHoveredId(pn.node.id)}
-                    onMouseLeave={() => setHoveredId(null)}
-                    className="cursor-pointer"
-                    filter={`url(#shadow-${dotPatternId})`}
-                  >
-                    <rect
-                      x={pn.x}
-                      y={pn.y}
-                      width={pn.w}
-                      height={pn.h}
-                      rx={16}
-                      fill="#18181B"
-                      stroke={isSelected || isHovered ? '#F29D80' : '#D97757'}
-                      strokeWidth={isSelected ? 3 : 2.2}
-                    />
-                    <text
-                      x={pn.x + pn.w / 2}
-                      y={pn.y + 20}
-                      textAnchor="middle"
-                      fill="#F29D80"
-                      fontSize="9.5"
-                      fontWeight="700"
-                      letterSpacing="0.08em"
-                    >
-                      {mindMap.moduleId.toUpperCase()} · {mindMap.kind === 'section' ? 'SECTION' : 'DECISION MAP'}
-                    </text>
-                    <text
-                      x={pn.x + pn.w / 2}
-                      y={startY}
-                      textAnchor="middle"
-                      fill="#FFFFFF"
-                      fontSize="13"
-                      fontWeight="700"
-                    >
-                      {pn.lines.map((line, li) => (
-                        <tspan key={li} x={pn.x + pn.w / 2} dy={li === 0 ? 0 : 16}>
-                          {line}
-                        </tspan>
-                      ))}
-                    </text>
-                  </g>
-                );
-              }
-
-              const isLevel1 = pn.depth === 1;
-              const rx = isLevel1 ? 14 : 11;
-              const toggleX = pn.side === 'left' ? pn.x - 1 : pn.x + pn.w + 1;
-              const hasTag = !isLevel1 && Boolean(pn.node.tag) && pn.tagWidth > 0;
-              const textX = isLevel1
-                ? pn.x + 23
-                : hasTag
-                  ? pn.x + 8 + pn.tagWidth + 8
-                  : pn.x + 21;
-              const lineHeight = isLevel1 ? 14.5 : 13.5;
-              const firstLineY =
-                pn.lines.length > 1 ? cy - lineHeight / 2 + 4 : cy + 4;
-
-              return (
-                <g
-                  key={pn.node.id}
-                  onMouseEnter={() => setHoveredId(pn.node.id)}
-                  onMouseLeave={() => setHoveredId(null)}
-                  className="cursor-pointer"
-                >
-                  <g onClick={() => setSelectedNode(pn.node)}>
-                    <rect
-                      x={pn.x}
-                      y={pn.y}
-                      width={pn.w}
-                      height={pn.h}
-                      rx={rx}
-                      fill={isLevel1 ? pal.fill : '#FFFFFF'}
-                      className={isLevel1 ? 'dark:fill-[#222227]' : 'dark:fill-[#1A1A1E]'}
-                      stroke={isSelected ? pal.stroke : isLevel1 ? pal.stroke : pal.pillBorder}
-                      strokeWidth={isSelected ? 2.5 : isHovered ? 2 : isLevel1 ? 1.6 : 1.2}
-                      filter={isLevel1 ? `url(#shadow-${dotPatternId})` : undefined}
-                    />
-
-                    {/* Role Micro-Badge on Leaves OR Colored Dot on Branches */}
-                    {hasTag ? (
-                      <g>
-                        <rect
-                          x={pn.x + 7}
-                          y={cy - 9}
-                          width={pn.tagWidth}
-                          height={18}
-                          rx={6}
-                          fill={pal.tagBg}
-                          className="dark:fill-[#2B2B32]"
-                        />
-                        <text
-                          x={pn.x + 7 + pn.tagWidth / 2}
-                          y={cy + 3}
-                          textAnchor="middle"
-                          fontSize="8.5"
-                          fontWeight="800"
-                          letterSpacing="0.04em"
-                          fill={pal.text}
-                          className="dark:fill-zinc-200"
-                        >
-                          {pn.node.tag}
-                        </text>
-                      </g>
-                    ) : (
-                      <circle cx={pn.x + 13} cy={cy} r={isLevel1 ? 4 : 3} fill={pal.stroke} />
-                    )}
-
-                    {/* Multi-line crisp keyword text */}
-                    <text
-                      x={textX}
-                      y={firstLineY}
-                      fontSize={isLevel1 ? '11.5' : '11'}
-                      fontWeight={isLevel1 ? '700' : '500'}
-                      fill={isLevel1 ? pal.text : '#1F1F23'}
-                      className={isLevel1 ? 'dark:fill-zinc-100' : 'dark:fill-zinc-200'}
-                    >
-                      {pn.lines.map((line, li) => (
-                        <tspan key={li} x={textX} dy={li === 0 ? 0 : lineHeight}>
-                          {line}
-                        </tspan>
-                      ))}
-                    </text>
-                  </g>
-
-                  {/* Interactive Expand/Collapse + / - Dot on Nodes With Children */}
-                  {pn.totalChildren > 0 && (
-                    <g
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        toggleCollapse(pn.node.id);
-                      }}
-                      className="cursor-pointer"
-                    >
-                      <circle
-                        cx={toggleX}
-                        cy={cy}
-                        r={8}
-                        fill={pn.hasHiddenChildren ? pal.stroke : '#FFFFFF'}
-                        stroke={pal.stroke}
-                        strokeWidth={1.6}
-                      />
-                      <text
-                        x={toggleX}
-                        y={cy + 3.5}
-                        textAnchor="middle"
-                        fontSize="10"
-                        fontWeight="800"
-                        fill={pn.hasHiddenChildren ? '#FFFFFF' : pal.stroke}
-                      >
-                        {pn.hasHiddenChildren ? '+' : '−'}
-                      </text>
-                    </g>
-                  )}
-                </g>
-              );
-            })}
-          </g>
-        </svg>
-      </div>
-    );
-  };
-
   const renderInspectorBar = (isModal = false) => (
     <div
       className={`px-4 py-3 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] shrink-0 ${
-        isModal ? 'max-h-[30vh] overflow-y-auto' : ''
+        isModal ? 'max-h-[28vh] overflow-y-auto' : ''
       }`}
     >
       <div className="max-w-5xl mx-auto">
-        {selectedNode ? (
-          <div className="space-y-2">
+        {selectedCard ? (
+          <div className="space-y-2 animate-[cardReveal_150ms_ease-out]">
             <div className="flex items-start justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2 min-w-0">
-                <span className="font-mono-code text-[10.5px] font-bold uppercase px-2 py-0.5 rounded bg-[var(--accent-clay-soft)] text-[var(--accent-terracotta)]">
-                  Selected Node
+                <span className="font-mono-code text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-[var(--accent-clay-soft)] text-[var(--accent-terracotta)]">
+                  Focused Card
                 </span>
                 <strong className="text-[13.5px] text-[var(--ink-primary)]">
-                  {selectedNode.fullTitle}
+                  {selectedCard.title}
                 </strong>
               </div>
               <div className="flex items-center gap-2 shrink-0">
@@ -783,24 +870,24 @@ export const InteractiveMindMap: React.FC<InteractiveMindMapProps> = ({
                 )}
                 <button
                   type="button"
-                  onClick={() => setSelectedNode(null)}
+                  onClick={() => setSelectedCard(null)}
                   className="p-1 rounded-md text-[var(--ink-muted)] hover:text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)] cursor-pointer"
-                  title="Close detail"
+                  title="Clear focus"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
             </div>
 
-            {selectedNode.detailsList && selectedNode.detailsList.length > 0 ? (
-              <div className="grid sm:grid-cols-1 gap-1.5">
-                {selectedNode.detailsList.map((entry, idx) => (
+            {selectedCard.details.length > 0 && (
+              <div className="grid grid-cols-1 gap-1.5">
+                {selectedCard.details.map((entry, idx) => (
                   <div
                     key={idx}
                     className={`rounded-lg px-3 py-1.5 text-[12.5px] leading-relaxed border ${
                       entry.tone === 'warn'
-                        ? 'bg-[var(--accent-rose-soft)]/60 border-[var(--accent-rose)]/25'
-                        : 'bg-[var(--bg-subtle)]/65 border-[var(--border-subtle)]'
+                        ? 'bg-[var(--accent-rose-soft)]/55 border-[var(--accent-rose)]/25'
+                        : 'bg-[var(--bg-subtle)]/60 border-[var(--border-subtle)]'
                     }`}
                   >
                     <span className="font-mono-code text-[10px] font-bold uppercase mr-2 px-1.5 py-0.5 rounded bg-[var(--bg-surface)] text-[var(--ink-secondary)] border border-[var(--border-subtle)]">
@@ -813,15 +900,11 @@ export const InteractiveMindMap: React.FC<InteractiveMindMapProps> = ({
                   </div>
                 ))}
               </div>
-            ) : (
-              <p className="text-[13px] text-[var(--ink-secondary)] leading-relaxed">
-                <AutoKeywordText text={selectedNode.detail} />
-              </p>
             )}
           </div>
         ) : (
           <div className="flex flex-wrap items-center justify-between gap-2.5 text-xs">
-            <div className="flex-1 min-w-0 space-y-1">
+            <div className="flex-1 min-w-0">
               {mindMap.examRule ? (
                 <div className="flex items-start gap-2 text-[12.5px] leading-snug">
                   <span className="inline-flex items-center gap-1 font-mono-code text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-[var(--accent-amber-soft)] text-[var(--accent-amber)] shrink-0 mt-0.5">
@@ -835,7 +918,7 @@ export const InteractiveMindMap: React.FC<InteractiveMindMapProps> = ({
               ) : (
                 <span className="inline-flex items-center gap-1.5 text-[var(--ink-muted)]">
                   <Info className="w-3.5 h-3.5 text-[var(--accent-terracotta)] shrink-0" />
-                  Click any node to inspect the full rule · Click <strong>+ / −</strong> dots to fold/unfold branches.
+                  Hover any card to trace its branch · Click to focus details · Drag canvas to pan.
                 </span>
               )}
             </div>
@@ -870,10 +953,146 @@ export const InteractiveMindMap: React.FC<InteractiveMindMapProps> = ({
     </div>
   );
 
+  const renderToolbarButtons = (isModal: boolean) => (
+    <div className="flex flex-wrap items-center gap-1.5">
+      {/* Structured Cards vs Expanded Leaf Tree Switcher */}
+      <div className="inline-flex rounded-lg p-0.5 bg-[var(--bg-surface)] border border-[var(--border-subtle)]">
+        <button
+          type="button"
+          onClick={() => setTreeStyle('cards')}
+          title="Heptabase-style Structured Cards (full rows cleanly inside each branch card)"
+          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold cursor-pointer transition-colors ${
+            treeStyle === 'cards'
+              ? 'bg-[var(--accent-clay-soft)] text-[var(--accent-terracotta)]'
+              : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
+          }`}
+        >
+          <LayoutGrid className="w-3 h-3" />
+          Card Tree
+        </button>
+        <button
+          type="button"
+          onClick={() => setTreeStyle('leaves')}
+          title="Expanded Leaf Tree (fans each tagged row out into its own connected leaf card)"
+          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold cursor-pointer transition-colors ${
+            treeStyle === 'leaves'
+              ? 'bg-[var(--accent-clay-soft)] text-[var(--accent-terracotta)]'
+              : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
+          }`}
+        >
+          <GitBranch className="w-3 h-3" />
+          Leaf Tree
+        </button>
+      </div>
+
+      <button
+        type="button"
+        onClick={expandAll}
+        className="px-2 py-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[11px] font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] cursor-pointer"
+      >
+        Expand
+      </button>
+      <button
+        type="button"
+        onClick={collapseToBranches}
+        className="px-2 py-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[11px] font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] cursor-pointer"
+      >
+        Fold
+      </button>
+
+      <button
+        type="button"
+        onClick={() => setZoom((z) => Math.max(0.55, Number((z - 0.15).toFixed(2))))}
+        className="p-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] cursor-pointer"
+        title="Zoom out (-)"
+      >
+        <ZoomOut className="w-3.5 h-3.5" />
+      </button>
+      <button
+        type="button"
+        onClick={() => setZoom(isModal ? fitZoom : 1)}
+        title="Reset / Fit zoom (0)"
+        className="font-mono-code text-[10.5px] text-[var(--ink-muted)] hover:text-[var(--ink-primary)] px-1.5 py-0.5 rounded hover:bg-[var(--bg-subtle)] cursor-pointer"
+      >
+        {Math.round(zoom * 100)}%
+      </button>
+      <button
+        type="button"
+        onClick={() => setZoom((z) => Math.min(1.8, Number((z + 0.15).toFixed(2))))}
+        className="p-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] cursor-pointer"
+        title="Zoom in (+)"
+      >
+        <ZoomIn className="w-3.5 h-3.5" />
+      </button>
+
+      {isModal && (
+        <button
+          type="button"
+          onClick={() => setZoom(fitZoom)}
+          className="p-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--ink-primary)] cursor-pointer"
+          title="Fit tree to screen (0)"
+        >
+          <RotateCcw className="w-3.5 h-3.5" />
+        </button>
+      )}
+
+      <button
+        type="button"
+        onClick={handleCopyMarkdown}
+        title="Copy Markdown mind map outline"
+        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[11px] font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] cursor-pointer"
+      >
+        {copiedMd ? (
+          <>
+            <Check className="w-3 h-3 text-[var(--accent-sage)]" />
+            <span className="text-[var(--accent-sage)]">MD ✓</span>
+          </>
+        ) : (
+          <>
+            <Copy className="w-3 h-3" />
+            <span>MD</span>
+          </>
+        )}
+      </button>
+      <button
+        type="button"
+        onClick={handleDownloadSvg}
+        title="Download offline SVG mind map"
+        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[11px] font-medium text-[var(--ink-secondary)] hover:text-[var(--accent-terracotta)] cursor-pointer"
+      >
+        <Download className="w-3 h-3" />
+        SVG
+      </button>
+
+      {isModal ? (
+        <button
+          type="button"
+          onClick={() => setFullscreen(false)}
+          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-subtle)] hover:bg-[var(--accent-rose-soft)] text-xs font-semibold text-[var(--ink-primary)] cursor-pointer"
+          title="Close (Esc)"
+        >
+          <X className="w-3.5 h-3.5" />
+          Close
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={() => {
+            setZoom(1);
+            setFullscreen(true);
+          }}
+          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--accent-terracotta)] hover:bg-[var(--accent-terracotta-hover)] text-white text-[11px] font-semibold cursor-pointer"
+        >
+          <Maximize2 className="w-3 h-3" />
+          Full Screen
+        </button>
+      )}
+    </div>
+  );
+
   return (
     <>
       <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden shadow-xs">
-        {/* Compact Mind Map Toolbar */}
         <div className="px-4 py-2.5 bg-[var(--bg-subtle)]/75 border-b border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <span className="inline-flex items-center gap-1 font-mono-code text-[10.5px] font-bold px-2 py-0.5 rounded bg-[var(--accent-clay-soft)] text-[var(--accent-terracotta)] shrink-0">
@@ -884,115 +1103,27 @@ export const InteractiveMindMap: React.FC<InteractiveMindMapProps> = ({
               {mindMap.title}
             </span>
           </div>
-
-          <div className="flex flex-wrap items-center gap-1.5">
-            {/* Tree vs Radial Layout Switcher */}
-            <div className="inline-flex rounded-lg p-0.5 bg-[var(--bg-surface)] border border-[var(--border-subtle)]">
-              <button
-                type="button"
-                onClick={() => setLayoutMode('tree')}
-                className={`px-2 py-0.5 rounded-md text-[10.5px] font-semibold cursor-pointer transition-colors ${
-                  layoutMode === 'tree'
-                    ? 'bg-[var(--accent-clay-soft)] text-[var(--accent-terracotta)]'
-                    : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
-                }`}
-              >
-                Tree
-              </button>
-              <button
-                type="button"
-                onClick={() => setLayoutMode('radial')}
-                className={`px-2 py-0.5 rounded-md text-[10.5px] font-semibold cursor-pointer transition-colors ${
-                  layoutMode === 'radial'
-                    ? 'bg-[var(--accent-clay-soft)] text-[var(--accent-terracotta)]'
-                    : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
-                }`}
-              >
-                Radial
-              </button>
-            </div>
-
-            <button
-              type="button"
-              onClick={expandAll}
-              className="px-2 py-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[11px] font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] cursor-pointer"
-            >
-              Expand
-            </button>
-            <button
-              type="button"
-              onClick={collapseToBranches}
-              className="px-2 py-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[11px] font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] cursor-pointer"
-            >
-              Fold
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setZoom((z) => Math.max(0.6, Number((z - 0.15).toFixed(2))))}
-              className="p-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] cursor-pointer"
-              title="Zoom out"
-            >
-              <ZoomOut className="w-3.5 h-3.5" />
-            </button>
-            <span className="font-mono-code text-[10.5px] text-[var(--ink-muted)] w-9 text-center">
-              {Math.round(zoom * 100)}%
-            </span>
-            <button
-              type="button"
-              onClick={() => setZoom((z) => Math.min(1.8, Number((z + 0.15).toFixed(2))))}
-              className="p-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] cursor-pointer"
-              title="Zoom in"
-            >
-              <ZoomIn className="w-3.5 h-3.5" />
-            </button>
-
-            <button
-              type="button"
-              onClick={handleCopyMarkdown}
-              title="Copy keyword Markdown mind map"
-              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[11px] font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] cursor-pointer"
-            >
-              {copiedMd ? (
-                <>
-                  <Check className="w-3 h-3 text-[var(--accent-sage)]" />
-                  <span className="text-[var(--accent-sage)]">MD ✓</span>
-                </>
-              ) : (
-                <>
-                  <Copy className="w-3 h-3" />
-                  <span>MD</span>
-                </>
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={handleDownloadSvg}
-              title="Download vector SVG mind map"
-              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[11px] font-medium text-[var(--ink-secondary)] hover:text-[var(--accent-terracotta)] cursor-pointer"
-            >
-              <Download className="w-3 h-3" />
-              SVG
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setZoom(1);
-                setFullscreen(true);
-              }}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--accent-terracotta)] hover:bg-[var(--accent-terracotta-hover)] text-white text-[11px] font-semibold cursor-pointer"
-            >
-              <Maximize2 className="w-3 h-3" />
-              Full Screen
-            </button>
-          </div>
+          {renderToolbarButtons(false)}
         </div>
 
-        {renderSvgCanvas(false)}
+        <CardTreeStage
+          mindMap={mindMap}
+          treeStyle={treeStyle}
+          collapsed={collapsed}
+          onToggleCollapse={toggleCollapse}
+          selectedCard={selectedCard}
+          onSelectCard={setSelectedCard}
+          hoveredId={hoveredId}
+          onHoverId={setHoveredId}
+          zoom={zoom}
+          isModal={false}
+          compact={compact}
+        />
+
         {renderInspectorBar(false)}
       </div>
 
-      {/* Fullscreen Mind Map Lightbox (Portaled to document.body so parent overflow/stacking never blocks it) */}
+      {/* Fullscreen Card-Tree Canvas Modal (Portaled to document.body at z-[9999]) */}
       {fullscreen &&
         typeof document !== 'undefined' &&
         createPortal(
@@ -1010,80 +1141,27 @@ export const InteractiveMindMap: React.FC<InteractiveMindMapProps> = ({
                     {mindMap.moduleId.toUpperCase()}
                   </span>
                   <h3 className="text-sm font-semibold text-[var(--ink-primary)] truncate">
-                    {mindMap.title} — Full-Screen Mind Map
+                    {mindMap.title} — Card-Style Tree
                   </h3>
                 </div>
-
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setLayoutMode((m) => (m === 'tree' ? 'radial' : 'tree'))}
-                    className="px-2.5 py-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-xs font-semibold text-[var(--ink-primary)] cursor-pointer"
-                  >
-                    Layout: {layoutMode === 'tree' ? 'Tree' : 'Radial'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={expandAll}
-                    className="px-2.5 py-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-xs font-medium text-[var(--ink-primary)] cursor-pointer"
-                  >
-                    Expand All
-                  </button>
-                  <button
-                    type="button"
-                    onClick={collapseToBranches}
-                    className="px-2.5 py-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-xs font-medium text-[var(--ink-primary)] cursor-pointer"
-                  >
-                    Fold
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setZoom((z) => Math.max(0.5, Number((z - 0.2).toFixed(2))))}
-                    className="p-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--ink-primary)] cursor-pointer"
-                    title="Zoom out (-)"
-                  >
-                    <ZoomOut className="w-3.5 h-3.5" />
-                  </button>
-                  <span className="font-mono-code text-xs text-[var(--ink-muted)] w-12 text-center">
-                    {zoom === 1 ? 'Fit' : `${Math.round(zoom * 100)}%`}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setZoom((z) => Math.min(2.4, Number((z + 0.2).toFixed(2))))}
-                    className="p-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--ink-primary)] cursor-pointer"
-                    title="Zoom in (+)"
-                  >
-                    <ZoomIn className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setZoom(1)}
-                    className="p-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--ink-primary)] cursor-pointer"
-                    title="Fit to screen (0)"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleDownloadSvg}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[var(--accent-terracotta)] text-white text-xs font-semibold cursor-pointer"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    SVG
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setFullscreen(false)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-subtle)] hover:bg-[var(--accent-rose-soft)] text-xs font-semibold text-[var(--ink-primary)] cursor-pointer"
-                    title="Close (Esc)"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                    Close
-                  </button>
-                </div>
+                {renderToolbarButtons(true)}
               </div>
 
-              {renderSvgCanvas(true)}
+              <CardTreeStage
+                mindMap={mindMap}
+                treeStyle={treeStyle}
+                collapsed={collapsed}
+                onToggleCollapse={toggleCollapse}
+                selectedCard={selectedCard}
+                onSelectCard={setSelectedCard}
+                hoveredId={hoveredId}
+                onHoverId={setHoveredId}
+                zoom={zoom}
+                isModal={true}
+                compact={false}
+                onAutoFitScale={setFitZoom}
+              />
+
               {renderInspectorBar(true)}
             </div>
           </div>,

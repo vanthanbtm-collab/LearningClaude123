@@ -1,10 +1,14 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  ArrowLeft,
   BookMarked,
   CheckCircle2,
+  ChevronDown,
   Download,
   GraduationCap,
   LayoutDashboard,
+  LayoutGrid,
+  Lock,
   Moon,
   Network,
   RotateCcw,
@@ -17,13 +21,17 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { ACTIVE_TRACK } from '../../data/tracks';
+import type { CertificationTrack } from '../../data/tracks';
 
-export type NavTab = 'dashboard' | 'tables' | 'mindmaps' | 'quiz' | 'studio' | 'glossary';
+export type NavTab = 'hub' | 'dashboard' | 'tables' | 'mindmaps' | 'quiz' | 'studio' | 'glossary';
 
 interface TopNavProps {
   activeTab: NavTab;
+  activeTrack: CertificationTrack;
+  tracks: CertificationTrack[];
   onChangeTab: (tab: NavTab) => void;
+  onOpenHub: () => void;
+  onSelectTrack: (trackId: string) => void;
   onOpenSearch: () => void;
   theme: 'editorial-light' | 'dark';
   onToggleTheme: () => void;
@@ -46,7 +54,11 @@ const NAV_ITEMS: { id: NavTab; label: string; icon: React.ComponentType<{ classN
 
 export const TopNav: React.FC<TopNavProps> = ({
   activeTab,
+  activeTrack,
+  tracks,
   onChangeTab,
+  onOpenHub,
+  onSelectTrack,
   onOpenSearch,
   theme,
   onToggleTheme,
@@ -58,8 +70,29 @@ export const TopNav: React.FC<TopNavProps> = ({
   onResetProgress,
 }) => {
   const [showDataModal, setShowDataModal] = useState(false);
+  const [showTrackMenu, setShowTrackMenu] = useState(false);
   const [importStatus, setImportStatus] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const trackMenuRef = useRef<HTMLDivElement>(null);
+  const isHubHome = activeTab === 'hub';
+
+  useEffect(() => {
+    if (!showTrackMenu) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (trackMenuRef.current && !trackMenuRef.current.contains(e.target as Node)) {
+        setShowTrackMenu(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowTrackMenu(false);
+    };
+    document.addEventListener('mousedown', onDocClick);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDocClick);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [showTrackMenu]);
 
   const handleDownloadBackup = () => {
     const data = onExportJson();
@@ -88,49 +121,142 @@ export const TopNav: React.FC<TopNavProps> = ({
     <>
       <header className="sticky top-0 z-40 h-14 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 backdrop-blur supports-[backdrop-filter]:bg-[var(--bg-surface)]/85">
         <div className="max-w-[1600px] mx-auto h-full px-4 flex items-center justify-between gap-4">
-          {/* Brand */}
-          <button
-            type="button"
-            onClick={() => onChangeTab('dashboard')}
-            className="flex items-center gap-2.5 text-left group cursor-pointer shrink-0"
-          >
-            <div className="w-8 h-8 rounded-lg bg-[#D97757] text-white flex items-center justify-center font-mono-code font-bold text-sm shadow-xs">
-              ✻
-            </div>
-            <div className="hidden xl:block leading-tight">
-              <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--accent-terracotta)]">
-                {ACTIVE_TRACK.code} · Exam Prep
+          {/* Brand + Track Switcher */}
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={onOpenHub}
+              title="Back to All Certifications Hub"
+              className="flex items-center gap-2.5 text-left group cursor-pointer shrink-0"
+            >
+              <div className="w-8 h-8 rounded-lg bg-[#D97757] text-white flex items-center justify-center font-mono-code font-bold text-sm shadow-xs">
+                ✻
               </div>
-              <div className="text-[13px] font-semibold text-[var(--ink-primary)] group-hover:text-[var(--accent-terracotta)] transition-colors">
-                Claude Cert Mastery
+              <div className={isHubHome ? 'leading-tight' : 'hidden xl:block leading-tight'}>
+                <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--accent-terracotta)]">
+                  {isHubHome ? 'Multi-Exam Suite' : `${activeTrack.code} · Exam Prep`}
+                </div>
+                <div className="text-[13px] font-semibold text-[var(--ink-primary)] group-hover:text-[var(--accent-terracotta)] transition-colors">
+                  Claude Cert Mastery
+                </div>
               </div>
-            </div>
-          </button>
+            </button>
 
-          {/* Primary Navigation */}
-          <nav className="flex items-center gap-1 py-1 min-w-0 overflow-x-auto">
-            {NAV_ITEMS.map((item) => {
-              const Icon = item.icon;
-              const isActive = activeTab === item.id;
-              return (
+            {!isHubHome && (
+              <div ref={trackMenuRef} className="relative">
                 <button
-                  key={item.id}
                   type="button"
-                  onClick={() => onChangeTab(item.id)}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer whitespace-nowrap ${
-                    isActive
-                      ? item.id === 'studio'
-                        ? 'bg-[#18181B] text-[#F29D80] shadow-xs'
-                        : 'bg-[var(--accent-clay-soft)] text-[var(--accent-terracotta)] font-semibold'
-                      : 'text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)]'
-                  }`}
+                  onClick={() => setShowTrackMenu((v) => !v)}
+                  title="Switch certification track or return to Hub"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/80 hover:border-[var(--border-strong)] text-xs font-semibold text-[var(--ink-primary)] transition-colors cursor-pointer"
                 >
-                  <Icon className="w-3.5 h-3.5 shrink-0" />
-                  <span>{item.label}</span>
+                  <span className="font-mono-code text-[11px] font-bold text-[var(--accent-terracotta)]">
+                    {activeTrack.code}
+                  </span>
+                  <ChevronDown className="w-3.5 h-3.5 text-[var(--ink-muted)]" />
                 </button>
-              );
-            })}
-          </nav>
+
+                {showTrackMenu && (
+                  <div className="absolute left-0 top-full mt-2 w-72 rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)] shadow-xl p-1.5 z-50 animate-[cardReveal_120ms_ease-out]">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowTrackMenu(false);
+                        onOpenHub();
+                      }}
+                      className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-left text-xs font-semibold text-[var(--accent-terracotta)] hover:bg-[var(--accent-clay-soft)]/70 transition-colors cursor-pointer"
+                    >
+                      <ArrowLeft className="w-3.5 h-3.5" />
+                      All Certifications (Hub Home)
+                    </button>
+
+                    <div className="my-1.5 border-t border-[var(--border-subtle)]" />
+                    <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[var(--ink-muted)]">
+                      Certification Tracks
+                    </div>
+
+                    {tracks.map((tr) => {
+                      const isCurrent = tr.id === activeTrack.id;
+                      const isActive = tr.status === 'active';
+                      return (
+                        <button
+                          key={tr.id}
+                          type="button"
+                          onClick={() => {
+                            setShowTrackMenu(false);
+                            if (isActive) onSelectTrack(tr.id);
+                            else onOpenHub();
+                          }}
+                          className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-left transition-colors cursor-pointer ${
+                            isCurrent
+                              ? 'bg-[var(--accent-clay-soft)]/55 text-[var(--ink-primary)]'
+                              : 'hover:bg-[var(--bg-subtle)] text-[var(--ink-secondary)]'
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-mono-code text-[10.5px] font-bold text-[var(--accent-terracotta)]">
+                                {tr.code}
+                              </span>
+                              <span className="text-xs font-semibold text-[var(--ink-primary)] truncate">
+                                {tr.shortName}
+                              </span>
+                            </div>
+                          </div>
+                          {isActive ? (
+                            <span className="px-1.5 py-0.5 rounded-full bg-[var(--accent-sage-soft)] text-[var(--accent-sage)] text-[9.5px] font-bold uppercase shrink-0">
+                              {isCurrent ? 'Open' : 'Active'}
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-[var(--bg-subtle)] text-[var(--ink-muted)] text-[9.5px] font-semibold shrink-0">
+                              <Lock className="w-2.5 h-2.5" />
+                              Soon
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Primary Navigation (Exam Workspace Tabs OR Hub Indicator) */}
+          {isHubHome ? (
+            <div className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--bg-subtle)]/70 border border-[var(--border-subtle)] text-xs font-medium text-[var(--ink-secondary)]">
+              <LayoutGrid className="w-3.5 h-3.5 text-[var(--accent-terracotta)]" />
+              <span>Certification Hub</span>
+              <span className="text-[var(--ink-muted)]">·</span>
+              <span className="font-mono-code text-[11px] text-[var(--ink-primary)] font-semibold">
+                {tracks.filter((t) => t.status === 'active').length} Active / {tracks.length} Tracks
+              </span>
+            </div>
+          ) : (
+            <nav className="flex items-center gap-0.5 p-1 rounded-xl bg-[var(--bg-subtle)]/65 border border-[var(--border-subtle)]/80 min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              {NAV_ITEMS.map((item) => {
+                const Icon = item.icon;
+                const isActive = activeTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => onChangeTab(item.id)}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer whitespace-nowrap ${
+                      isActive
+                        ? item.id === 'studio'
+                          ? 'bg-[#18181B] text-[#F29D80] shadow-xs font-semibold'
+                          : 'bg-[var(--bg-surface)] text-[var(--accent-terracotta)] font-semibold shadow-xs ring-1 ring-[var(--border-subtle)]'
+                        : 'text-[var(--ink-secondary)] hover:bg-[var(--bg-surface)]/70 hover:text-[var(--ink-primary)]'
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5 shrink-0" />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+            </nav>
+          )}
 
           {/* Right Utilities */}
           <div className="flex items-center gap-1.5 shrink-0">

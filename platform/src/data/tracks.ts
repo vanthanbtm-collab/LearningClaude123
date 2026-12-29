@@ -1,18 +1,23 @@
+export type TrackAccent = 'terracotta' | 'sky' | 'sage' | 'violet' | 'amber';
+
 export interface CertificationTrack {
   id: string;
   code: string;
   name: string;
   shortName: string;
+  level: string;
+  targetAudience: string;
   status: 'active' | 'coming-soon';
   tagline: string;
-  examSpec?: string;
+  examSpec: string;
   moduleCount: number;
-  accentColor: string;
+  accentColor: TrackAccent;
+  plannedDomains: string[];
 }
 
 /**
- * Multi-exam track registry powering Claude Cert Mastery.
- * Track 1 (CCDV-F) is active today; Tracks 2–5 reserve clean slots for future Claude certifications.
+ * Multi-exam certification registry powering Claude Cert Mastery.
+ * Add any new Claude certification track here and plug its content bundle into `track-registry.ts`.
  */
 export const CERTIFICATION_TRACKS: CertificationTrack[] = [
   {
@@ -20,51 +25,83 @@ export const CERTIFICATION_TRACKS: CertificationTrack[] = [
     code: 'CCDV-F',
     name: 'Claude Certified Developer — Foundations',
     shortName: 'Developer Foundations',
+    level: 'Foundations · Developer',
+    targetAudience: 'Application engineers building with Messages API, Tool Use, Claude Code, MCP & Evals',
     status: 'active',
-    tagline: 'Messages API, Tool Use, Prompt & Context Engineering, Claude Code, MCP, Evals, Security & Enterprise Deployment.',
+    tagline:
+      'Messages API, Tool Use, Prompt & Context Engineering, Claude Code, MCP, Evals, Security & Enterprise Deployment.',
     examSpec: '53 Items · 120 min · 720/1000 Pass',
     moduleCount: 5,
     accentColor: 'terracotta',
+    plannedDomains: [
+      'MSO Foundations & API Substrate',
+      'Prompting, Agents & Tool-Use',
+      'Claude Code, MCP & Integration',
+      'Evals, Security & Production Ops',
+      'Accelerators, Cloud & IP',
+    ],
   },
   {
-    id: 'ccaa',
-    code: 'CCAA',
-    name: 'Claude Agentic Architecture & Multi-Agent Systems',
-    shortName: 'Agentic Architecture',
+    id: 'cca',
+    code: 'CCA',
+    name: 'Claude Certified Architect',
+    shortName: 'Architect',
+    level: 'Architect · Systems Design',
+    targetAudience: 'Solutions & AI architects designing multi-agent, high-scale enterprise Claude platforms',
     status: 'coming-soon',
-    tagline: 'Orchestrator-worker systems, Claude Agent SDK, Managed Agents, durable state, and long-horizon verification.',
+    tagline:
+      'Orchestrator-worker systems, Claude Agent SDK, multi-region cloud residency, cost-latency architecture & fault tolerance.',
+    examSpec: 'Planned · Multi-Agent & Enterprise Systems',
     moduleCount: 5,
     accentColor: 'sky',
+    plannedDomains: [
+      'Agentic System Architecture',
+      'Orchestrator-Worker Patterns',
+      'Enterprise Cloud & Residency',
+      'Scale, Caching & Cost Systems',
+      'Production Resilience & SLAs',
+    ],
   },
   {
-    id: 'cccode',
-    code: 'CC-CODE',
-    name: 'Claude Code & Enterprise DevOps Automation',
-    shortName: 'Claude Code & CI/CD',
+    id: 'ccf',
+    code: 'CCF',
+    name: 'Claude Foundations',
+    shortName: 'Foundations',
+    level: 'Foundations · Core Fluency',
+    targetAudience: 'Builders, analysts, and technical teams mastering Claude mental models & reliable prompting',
     status: 'coming-soon',
-    tagline: 'Headless CI pipelines, custom plugins, skills portability, enterprise managed policies, and legacy modernization.',
+    tagline:
+      'LLM behavior & token mechanics, structured XML prompting, context hygiene, Artifacts & safe AI workflows.',
+    examSpec: 'Planned · Core Prompting & AI Fluency',
     moduleCount: 4,
     accentColor: 'sage',
+    plannedDomains: [
+      'LLM Mental Models & Sampling',
+      'Structured Prompting & XML',
+      'Context Hygiene & Grounding',
+      'Responsible & Safe AI Use',
+    ],
   },
   {
-    id: 'ccsec',
-    code: 'CC-SEC',
-    name: 'Claude Security, Governance & Regulated Cloud',
-    shortName: 'Security & Compliance',
+    id: 'ccp',
+    code: 'CCP',
+    name: 'Claude Professional',
+    shortName: 'Professional',
+    level: 'Professional · Engineering Ops',
+    targetAudience: 'Senior developers automating CI/CD, custom MCP servers, calibrated evals & team plugins',
     status: 'coming-soon',
-    tagline: 'Prompt-injection defense, OS sandboxing, Bedrock/Vertex/Foundry residency, HIPAA BAA, ZDR & audit trails.',
-    moduleCount: 4,
-    accentColor: 'amber',
-  },
-  {
-    id: 'cceval',
-    code: 'CC-EVAL',
-    name: 'Production Evals, Observability & Cost Engineering',
-    shortName: 'Evals & Optimization',
-    status: 'coming-soon',
-    tagline: 'Calibrated LLM judges, holdout regression harnesses, distributed tracing, prompt caching & batch economics.',
-    moduleCount: 4,
+    tagline:
+      'Advanced Claude Code workflows, custom MCP integrations, deterministic hooks, CI/CD pipelines & calibrated evals.',
+    examSpec: 'Planned · Claude Code, MCP & Production Evals',
+    moduleCount: 5,
     accentColor: 'violet',
+    plannedDomains: [
+      'Claude Code Mastery & Rules',
+      'Custom MCP Server Engineering',
+      'Deterministic Hooks & CI/CD',
+      'Calibrated Production Evals',
+      'Team Plugins & Governance',
+    ],
   },
 ];
 

@@ -20,13 +20,18 @@
   --accent-amber-soft: #FEF3C7;
   --accent-rose: #BE123C;
   --accent-rose-soft: #FFE4E6;
+  --accent-sky: #0284C7;
+  --accent-sky-soft: #E0F2FE;
   --accent-slate: #334155;
   --accent-slate-soft: #EEF2F6;
   --code-bg: #18181B;
   --code-border: #2A2A30;
 }
 
+:root.dark,
+html.dark,
 .dark {
+  color-scheme: dark;
   --bg-canvas: #141413;
   --bg-surface: #1C1C1A;
   --bg-subtle: #242421;
@@ -45,6 +50,8 @@
   --accent-amber-soft: rgba(180, 83, 9, 0.22);
   --accent-rose: #FB7185;
   --accent-rose-soft: rgba(190, 18, 60, 0.22);
+  --accent-sky: #38BDF8;
+  --accent-sky-soft: rgba(2, 132, 199, 0.22);
   --accent-slate: #94A3B8;
   --accent-slate-soft: rgba(51, 65, 85, 0.35);
   --code-bg: #0E0E10;
@@ -275,6 +282,71 @@ mark.hl-kw-risk:hover {
 @keyframes fadeIn {
   from { opacity: 0; }
   to { opacity: 1; }
+}
+
+@keyframes cardReveal {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes matchPop {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.035); }
+  100% { transform: scale(1); }
+}
+
+@keyframes wrongShake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-6px); }
+  40% { transform: translateX(6px); }
+  60% { transform: translateX(-4px); }
+  80% { transform: translateX(4px); }
+}
+
+/* Subtle dot-grid backdrop for Card-Style Tree canvases and hero */
+.bg-dot-grid {
+  background-color: var(--bg-canvas);
+  background-image: radial-gradient(circle, rgba(120, 116, 106, 0.24) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+.dark .bg-dot-grid {
+  background-color: var(--bg-canvas);
+  background-image: radial-gradient(circle, rgba(161, 161, 170, 0.16) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+/* Elevated Heptabase / Whimsical Card-Tree Node polish */
+.card-tree-node {
+  box-shadow:
+    0 1px 2px rgba(20, 20, 19, 0.04),
+    0 6px 16px -6px rgba(20, 20, 19, 0.08);
+  transition: transform 160ms ease, box-shadow 160ms ease, border-color 160ms ease, opacity 160ms ease;
+}
+
+.card-tree-node:hover {
+  transform: translateY(-1px);
+  box-shadow:
+    0 2px 6px rgba(20, 20, 19, 0.06),
+    0 10px 24px -8px rgba(20, 20, 19, 0.14);
+}
+
+.dark .card-tree-node {
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.35),
+    0 8px 20px -8px rgba(0, 0, 0, 0.55);
+}
+
+.dark .card-tree-node:hover {
+  box-shadow:
+    0 2px 8px rgba(0, 0, 0, 0.45),
+    0 12px 26px -8px rgba(0, 0, 0, 0.65);
 }
 
 

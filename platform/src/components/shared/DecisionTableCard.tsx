@@ -16,6 +16,7 @@ import {
   Network,
   RotateCcw,
   Sparkles,
+  Table2,
   XCircle,
 } from 'lucide-react';
 import type { DecisionCodeExample, DecisionScenario, ReferenceTableEntry } from '../../types/curriculum';
@@ -394,7 +395,9 @@ export const DecisionTableCard: React.FC<DecisionTableCardProps> = ({
 }) => {
   const [maskMode, setMaskMode] = useState(false);
   const [revealedCells, setRevealedCells] = useState<Record<string, boolean>>({});
+  const [viewMode, setViewMode] = useState<'table' | 'tree'>('table');
   const [mindMapOpen, setMindMapOpen] = useState(false);
+  const tableMindMap = useMemo(() => buildTableMindMap(table), [table]);
 
   const totalMaskableCells = table.rows.length * Math.max(0, table.headers.length - 1);
   const revealedCount = Object.values(revealedCells).filter(Boolean).length;
@@ -445,7 +448,37 @@ export const DecisionTableCard: React.FC<DecisionTableCardProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
-          {totalMaskableCells > 0 && (
+          {/* Instant Matrix <-> Card Tree Switcher */}
+          <div className="inline-flex rounded-lg p-0.5 bg-[var(--bg-surface)] border border-[var(--border-subtle)]">
+            <button
+              type="button"
+              onClick={() => setViewMode('table')}
+              title="Classic Decision Matrix view"
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
+                viewMode === 'table'
+                  ? 'bg-[var(--accent-clay-soft)] text-[var(--accent-terracotta)]'
+                  : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
+              }`}
+            >
+              <Table2 className="w-3 h-3" />
+              Matrix
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('tree')}
+              title="Interactive Card-Style Tree view"
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
+                viewMode === 'tree'
+                  ? 'bg-[var(--accent-clay-soft)] text-[var(--accent-terracotta)]'
+                  : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
+              }`}
+            >
+              <Network className="w-3 h-3" />
+              Card Tree
+            </button>
+          </div>
+
+          {viewMode === 'table' && totalMaskableCells > 0 && (
             <button
               type="button"
               onClick={toggleMaskMode}
@@ -461,7 +494,7 @@ export const DecisionTableCard: React.FC<DecisionTableCardProps> = ({
             </button>
           )}
 
-          {maskMode && revealedCount < totalMaskableCells && (
+          {viewMode === 'table' && maskMode && revealedCount < totalMaskableCells && (
             <button
               type="button"
               onClick={revealAllCells}
@@ -483,19 +516,21 @@ export const DecisionTableCard: React.FC<DecisionTableCardProps> = ({
             </button>
           )}
 
-          <button
-            type="button"
-            onClick={() => setMindMapOpen((v) => !v)}
-            title="Toggle visual Mind Map for this decision table"
-            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-medium transition-colors cursor-pointer ${
-              mindMapOpen
-                ? 'border-[var(--accent-terracotta)] bg-[var(--accent-clay-soft)] text-[var(--accent-terracotta)] font-semibold'
-                : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:border-[var(--accent-terracotta)]/50 hover:text-[var(--accent-terracotta)]'
-            }`}
-          >
-            <Network className="w-3 h-3" />
-            Mind Map
-          </button>
+          {viewMode === 'table' && (
+            <button
+              type="button"
+              onClick={() => setMindMapOpen((v) => !v)}
+              title="Open expandable Mind Map drawer below table"
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-medium transition-colors cursor-pointer ${
+                mindMapOpen
+                  ? 'border-[var(--accent-terracotta)] bg-[var(--accent-clay-soft)] text-[var(--accent-terracotta)] font-semibold'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:border-[var(--accent-terracotta)]/50 hover:text-[var(--accent-terracotta)]'
+              }`}
+            >
+              <Network className="w-3 h-3" />
+              Mind Map
+            </button>
+          )}
 
           {onPracticeQuiz && canQuiz && (
             <button
@@ -533,56 +568,67 @@ export const DecisionTableCard: React.FC<DecisionTableCardProps> = ({
           )}
         </div>
       </div>
-      <div className="overflow-x-auto">
-        <table className="w-full text-left border-collapse">
-          <thead>
-            <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/60">
-              {table.headers.map((h, i) => (
-                <th key={i} className="px-4 py-2.5 text-xs font-semibold text-[var(--ink-primary)]">
-                  {h}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-[var(--border-subtle)]">
-            {table.rows.map((row, ri) => (
-              <tr key={ri} className="align-top hover:bg-[var(--bg-subtle)]/40">
-                {row.map((cell, ci) => {
-                  const cellKey = `${ri}-${ci}`;
-                  const isHidden = maskMode && ci > 0 && !revealedCells[cellKey];
-                  return (
-                    <td
-                      key={ci}
-                      className={`px-4 py-2.5 text-xs leading-relaxed ${
-                        ci === 0 ? 'font-medium text-[var(--ink-primary)]' : 'text-[var(--ink-secondary)]'
-                      }`}
-                    >
-                      {isHidden ? (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setRevealedCells((prev) => ({
-                              ...prev,
-                              [cellKey]: true,
-                            }))
-                          }
-                          className="w-full text-left px-2.5 py-1.5 rounded-lg border border-dashed border-[var(--accent-terracotta)]/40 bg-[var(--accent-clay-soft)]/35 hover:bg-[var(--accent-clay-soft)]/70 text-[11px] font-medium text-[var(--accent-terracotta)] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-                        >
-                          <Eye className="w-3 h-3 shrink-0" />
-                          <span>Click to reveal</span>
-                        </button>
-                      ) : (
-                        <AutoKeywordText text={cell} />
-                      )}
-                    </td>
-                  );
-                })}
+
+      {viewMode === 'tree' ? (
+        <div className="p-3 bg-[var(--bg-canvas)]/45">
+          <InteractiveMindMap
+            mindMap={tableMindMap}
+            compact
+            onJumpToLesson={onJumpToLesson}
+          />
+        </div>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/60">
+                {table.headers.map((h, i) => (
+                  <th key={i} className="px-4 py-2.5 text-xs font-semibold text-[var(--ink-primary)]">
+                    {h}
+                  </th>
+                ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {table.examTip && (
+            </thead>
+            <tbody className="divide-y divide-[var(--border-subtle)]">
+              {table.rows.map((row, ri) => (
+                <tr key={ri} className="align-top hover:bg-[var(--bg-subtle)]/40">
+                  {row.map((cell, ci) => {
+                    const cellKey = `${ri}-${ci}`;
+                    const isHidden = maskMode && ci > 0 && !revealedCells[cellKey];
+                    return (
+                      <td
+                        key={ci}
+                        className={`px-4 py-2.5 text-xs leading-relaxed ${
+                          ci === 0 ? 'font-medium text-[var(--ink-primary)]' : 'text-[var(--ink-secondary)]'
+                        }`}
+                      >
+                        {isHidden ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setRevealedCells((prev) => ({
+                                ...prev,
+                                [cellKey]: true,
+                              }))
+                            }
+                            className="w-full text-left px-2.5 py-1.5 rounded-lg border border-dashed border-[var(--accent-terracotta)]/40 bg-[var(--accent-clay-soft)]/35 hover:bg-[var(--accent-clay-soft)]/70 text-[11px] font-medium text-[var(--accent-terracotta)] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                          >
+                            <Eye className="w-3 h-3 shrink-0" />
+                            <span>Click to reveal</span>
+                          </button>
+                        ) : (
+                          <AutoKeywordText text={cell} />
+                        )}
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {viewMode === 'table' && table.examTip && (
         <div className="px-5 py-3 bg-[var(--accent-amber-soft)]/45 border-t border-[var(--accent-amber)]/20 flex items-start gap-2 text-xs text-[var(--ink-primary)] leading-relaxed">
           <Lightbulb className="w-3.5 h-3.5 text-[var(--accent-terracotta)] shrink-0 mt-0.5" />
           <div>
@@ -592,12 +638,14 @@ export const DecisionTableCard: React.FC<DecisionTableCardProps> = ({
         </div>
       )}
       {table.codeExample && <DecisionCodeExampleDrawer example={table.codeExample} />}
-      <DecisionTableMindMapDrawer
-        table={table}
-        open={mindMapOpen}
-        onToggleOpen={() => setMindMapOpen((v) => !v)}
-        onJumpToLesson={onJumpToLesson}
-      />
+      {viewMode === 'table' && (
+        <DecisionTableMindMapDrawer
+          table={table}
+          open={mindMapOpen}
+          onToggleOpen={() => setMindMapOpen((v) => !v)}
+          onJumpToLesson={onJumpToLesson}
+        />
+      )}
       {table.scenarios && table.scenarios.length > 0 && (
         <DecisionScenarioPractice scenarios={table.scenarios} />
       )}

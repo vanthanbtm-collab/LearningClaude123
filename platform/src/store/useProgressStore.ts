@@ -17,7 +17,8 @@ const DEFAULT_STATE: UserProgressState = {
   version: 1,
   theme: 'editorial-light',
   lastRoute: {
-    tab: 'dashboard',
+    tab: 'hub',
+    trackId: 'ccdv-f',
     moduleId: 'm1',
     screenId: 'm1-s01',
     labId: 'lab-01',

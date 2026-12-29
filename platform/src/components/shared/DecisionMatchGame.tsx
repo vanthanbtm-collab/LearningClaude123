@@ -515,9 +515,9 @@ export const DecisionMatchGame: React.FC<DecisionMatchGameProps> = ({
       ) : (
         /* Interactive 2-Column Match & Arrange Board */
         <div className="space-y-4">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+          <div className="rounded-2xl border border-[var(--border-subtle)] bg-dot-grid p-4 grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
             {/* LEFT: Row Keys (Draggable & Clickable) */}
-            <div className="lg:col-span-5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-2.5">
+            <div className="lg:col-span-5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 p-4 space-y-2.5 shadow-xs">
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--accent-terracotta)]">
                   1. {round.keyHeader} ({round.pairs.length})
@@ -526,11 +526,12 @@ export const DecisionMatchGame: React.FC<DecisionMatchGameProps> = ({
               </div>
 
               <div className="space-y-2">
-                {shuffledKeys.map((item) => {
+                {shuffledKeys.map((item, idx) => {
                   const isMatchedInstant = playStyle === 'instant' && Boolean(matchedIds[item.id]);
                   const isPlacedArrange = playStyle === 'arrange' && placedKeyIds.has(item.id);
                   const isSelected = selectedKeyId === item.id;
                   const isWrong = wrongFlash?.keyId === item.id;
+                  const accentDots = ['bg-[#D97757]', 'bg-[#0284C7]', 'bg-[#2F7D57]', 'bg-[#D97706]', 'bg-[#7C3AED]', 'bg-[#E11D48]'];
 
                   return (
                     <button
@@ -553,22 +554,25 @@ export const DecisionMatchGame: React.FC<DecisionMatchGameProps> = ({
                         ensureTimerStarted();
                         setSelectedKeyId((cur) => (cur === item.id ? null : item.id));
                       }}
-                      className={`w-full text-left px-3.5 py-3 rounded-xl border-2 transition-all flex items-center gap-2.5 text-xs sm:text-[13px] font-semibold ${
+                      className={`card-tree-node w-full text-left px-3.5 py-3 rounded-xl border-2 transition-all flex items-center gap-2.5 text-xs sm:text-[13px] font-semibold ${
                         isMatchedInstant
-                          ? 'border-[var(--accent-sage)]/45 bg-[var(--accent-sage-soft)]/45 text-[var(--accent-sage)] opacity-65 cursor-default'
+                          ? 'animate-[matchPop_260ms_ease-out] border-[var(--accent-sage)]/45 bg-[var(--accent-sage-soft)]/50 text-[var(--accent-sage)] opacity-70 cursor-default'
                           : isWrong
-                            ? 'border-[var(--accent-rose)] bg-[var(--accent-rose-soft)]/60 text-[var(--ink-primary)] cursor-pointer'
+                            ? 'animate-[wrongShake_320ms_ease-in-out] border-[var(--accent-rose)] bg-[var(--accent-rose-soft)]/60 text-[var(--ink-primary)] cursor-pointer'
                             : isSelected
-                              ? 'border-[var(--accent-terracotta)] bg-[var(--accent-clay-soft)]/70 text-[var(--accent-terracotta)] shadow-xs cursor-pointer'
+                              ? 'border-[var(--accent-terracotta)] bg-[var(--accent-clay-soft)]/70 text-[var(--accent-terracotta)] ring-2 ring-[var(--accent-terracotta)]/25 cursor-pointer'
                               : isPlacedArrange
                                 ? 'border-[var(--border-subtle)] bg-[var(--bg-subtle)]/70 text-[var(--ink-muted)] hover:border-[var(--border-strong)] cursor-grab'
-                                : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] hover:border-[var(--accent-terracotta)]/60 text-[var(--ink-primary)] cursor-grab active:cursor-grabbing'
+                                : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--accent-terracotta)]/60 text-[var(--ink-primary)] cursor-grab active:cursor-grabbing'
                       }`}
                     >
                       {isMatchedInstant ? (
                         <CheckCircle2 className="w-4 h-4 text-[var(--accent-sage)] shrink-0" />
                       ) : (
-                        <GripVertical className="w-4 h-4 text-[var(--ink-muted)] shrink-0" />
+                        <span className="inline-flex items-center gap-1.5 shrink-0">
+                          <GripVertical className="w-4 h-4 text-[var(--ink-muted)]" />
+                          <span className={`w-2 h-2 rounded-full ${accentDots[idx % accentDots.length]}`} />
+                        </span>
                       )}
                       <span className="flex-1 leading-snug">
                         <AutoKeywordText text={item.keyText} />
@@ -585,7 +589,7 @@ export const DecisionMatchGame: React.FC<DecisionMatchGameProps> = ({
             </div>
 
             {/* RIGHT: Definitions / Target Slots (Drop Targets & Clickable) */}
-            <div className="lg:col-span-7 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-2.5">
+            <div className="lg:col-span-7 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 p-4 space-y-2.5 shadow-xs">
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--ink-primary)]">
                   2. {round.definitionHeader}
@@ -634,16 +638,16 @@ export const DecisionMatchGame: React.FC<DecisionMatchGameProps> = ({
                           handlePairAttempt(selectedKeyId, defItem.id);
                         }
                       }}
-                      className={`rounded-xl border-2 p-3.5 transition-all space-y-2 ${
+                      className={`card-tree-node rounded-xl border-2 p-3.5 transition-all space-y-2 ${
                         isMatchedInstant || isArrangeRight
-                          ? 'border-[var(--accent-sage)] bg-[var(--accent-sage-soft)]/45'
+                          ? 'animate-[matchPop_260ms_ease-out] border-[var(--accent-sage)] bg-[var(--accent-sage-soft)]/50'
                           : isWrongFlash || isArrangeWrong
-                            ? 'border-[var(--accent-rose)] bg-[var(--accent-rose-soft)]/45'
+                            ? 'animate-[wrongShake_320ms_ease-in-out] border-[var(--accent-rose)] bg-[var(--accent-rose-soft)]/50'
                             : isDropTarget
-                              ? 'border-[var(--accent-terracotta)] bg-[var(--accent-clay-soft)]/55 scale-[1.01]'
+                              ? 'border-[var(--accent-terracotta)] bg-[var(--accent-clay-soft)]/55 ring-2 ring-[var(--accent-terracotta)]/25 scale-[1.01]'
                               : selectedKeyId
-                                ? 'border-dashed border-[var(--accent-terracotta)]/55 bg-[var(--bg-canvas)] hover:bg-[var(--accent-clay-soft)]/25 cursor-pointer'
-                                : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)]'
+                                ? 'border-dashed border-[var(--accent-terracotta)]/55 bg-[var(--bg-surface)] hover:bg-[var(--accent-clay-soft)]/25 cursor-pointer'
+                                : 'border-[var(--border-subtle)] bg-[var(--bg-surface)]'
                       }`}
                     >
                       {/* Slot Header Chip */}
